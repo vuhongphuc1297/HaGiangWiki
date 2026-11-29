@@ -8,7 +8,8 @@ Tất cả endpoint dùng cookie `session_token` và middleware `tripAccess`; ch
 
 | Method | Đường dẫn | Kết quả |
 | --- | --- | --- |
-| GET | `/api/trips/:tripId/expenses` | 200: `{ expenses, settlements, summary }` |
+| GET | `/api/trips/:tripId/expenses` | 200 `{ expenses, categories, settlements, summary }` |
+| POST | `/api/trips/:tripId/expenses/categories` | 201 `{ name }` khi gửi `{ "name": "Di chuyển" }` |
 | POST | `/api/trips/:tripId/expenses` | 201: khoản chi mới |
 | PATCH | `/api/trips/:tripId/expenses/:expenseId` | 200: khoản chi đã sửa, version tăng 1 |
 | DELETE | `/api/trips/:tripId/expenses/:expenseId` | 200: khoản chi đã xóa mềm, version tăng 1 |
@@ -34,7 +35,9 @@ POST bắt buộc có header `Idempotency-Key` là UUIDv4, ví dụ `1feb9f41-4b
 - `amount`: số nguyên **lớn hơn 0**, theo CHECK constraint hiện có. Nhận JSON number an toàn (`<= Number.MAX_SAFE_INTEGER`) hoặc chuỗi thập phân nguyên dương không có số 0 ở đầu; tối đa `9223372036854775807` của PostgreSQL bigint. Dùng chuỗi cho số tiền lớn.
 - `splitType`: `EQUAL` (mặc định), `FOR_OTHER`, `PERSONAL`.
 - `stopId`: tùy chọn hoặc null; khi cung cấp ID phải thuộc đúng chuyến đi và chưa bị xóa mềm.
-- `category`: tùy chọn hoặc null, sau trim dài 1–60 ký tự.
+- `category` là tên danh mục tùy chọn hoặc null, sau trim dài 1–60 ký tự.
+
+Hai thành viên ACTIVE dùng chung danh mục của chuyến đi. `GET` trả `categories` là mảng tên, gồm danh mục tạo thủ công theo thứ tự tạo và tên từng được gắn cho các khoản chi còn hiệu lực. Endpoint tạo danh mục chấp nhận `Idempotency-Key` và trả 409 nếu tên trùng sau khi chuẩn hóa Unicode, khoảng trắng và hoa thường. Migration `20261129000000_expense_categories` thêm bảng lưu danh mục tạo thủ công. Các khoản chi hiện có giữ tên danh mục đã lưu.
 
 PATCH nhận các trường trên dưới dạng tùy chọn, cùng `version` dạng JSON number nguyên dương bắt buộc. Các trường bị bỏ qua giữ nguyên. `stopId`/`category` có thể xóa bằng null. Một điểm dừng bị xóa mềm vẫn giữ các khoản chi cũ; sửa tiêu đề khoản chi đó không cần gửi lại `stopId`.
 
