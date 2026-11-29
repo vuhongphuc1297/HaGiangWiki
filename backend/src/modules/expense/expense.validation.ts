@@ -18,6 +18,13 @@ const expenseFields = {
 };
 
 export const createExpenseSchema = z.object({ ...expenseFields, splitType: expenseFields.splitType.default('EQUAL') });
+export function cleanExpenseCategory(name: string) {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
+export const createExpenseCategorySchema = z.object({
+  name: z.string().transform(cleanExpenseCategory).pipe(z.string().min(1).max(60)),
+});
 export const updateExpenseSchema = z.object(expenseFields).partial().extend({ version });
 export const deleteExpenseSchema = z.object({ version });
 export const deleteExpenseQuerySchema = z.object({
