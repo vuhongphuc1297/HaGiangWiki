@@ -2,15 +2,39 @@ type FieldError = { field: string; message: string };
 type ApiOptions = Omit<RequestInit, 'body' | 'credentials'> & { body?: unknown; timeoutMs?: number };
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number, public readonly details: FieldError[] = [], public readonly currentVersion?: number) {
+  readonly status: number;
+  readonly details: FieldError[];
+  readonly currentVersion?: number;
+
+  constructor(message: string, status: number, details: FieldError[] = [], currentVersion?: number) {
     super(message);
     this.name = 'ApiError';
+    this.status = status;
+    this.details = details;
+    this.currentVersion = currentVersion;
   }
 }
+
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+export const needsConnection = 'Thao tác này cần kết nối mạng. Hãy kết nối lại và thử lại.';
+
+export function isAccessDenied(error: unknown): error is ApiError {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status);
+}
+
+export function isConnectionError(error: unknown) {
+  return error instanceof ApiError && (error.status === 0 || (isOffline() && [502, 503, 504].includes(error.status)));
+}
+
+export const expectedUser = (userId: string) => ({ 'X-Expected-User-Id': userId });
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API path must be relative to /api.');
   const { body, timeoutMs = 15_000, signal, ...requestOptions } = options;
+  if (isOffline()) {
+    throw new ApiError(['GET', 'HEAD'].includes((options.method ?? 'GET').toUpperCase())
+      ? 'Thiết bị đang ngoại tuyến.' : needsConnection, 0);
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) controller.abort();

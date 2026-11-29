@@ -4,24 +4,30 @@ import { ConflictNotice } from '../../components/ui/ConflictNotice';
 import { ErrorNotice } from '../../components/ui/Feedback';
 import { Button } from '../../components/ui/Button';
 import { api, ApiError, errorMessage } from '../../services/api';
+import { useExpenseQueue } from './ExpenseQueueContext';
 
 type Failure = { message: string; conflict: boolean; missing: boolean };
 export const ExpenseSpinner = () => <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />;
 
 export function useLedgerMutation(onSaved: () => Promise<void>, onClose: () => void) {
+  const { setSaving } = useExpenseQueue();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const submitting = useRef(false);
   const request = useRef<{ fingerprint: string; key: string } | null>(null);
 
-  async function run(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<{ ok: true } | { ok: false; error: unknown }> {
+  async function run(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown, submit?: (key: string) => Promise<'sent' | 'queued'>): Promise<{ ok: true } | { ok: false; error: unknown }> {
     if (submitting.current || failure?.conflict) return { ok: false, error: null };
     const fingerprint = JSON.stringify({ path, method, body });
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, key: crypto.randomUUID() };
     submitting.current = true;
+    setSaving(true);
     setBusy(true); setFailure(null);
+    let queued = false;
     try {
-      await api(path, { method, body, headers: { 'Idempotency-Key': request.current!.key } });
+      const key = request.current.key;
+      if (submit) queued = await submit(key) === 'queued';
+      else await api(path, { method, body, headers: { 'Idempotency-Key': key } });
     } catch (reason) {
       setFailure({
         message: errorMessage(reason),
@@ -29,12 +35,13 @@ export function useLedgerMutation(onSaved: () => Promise<void>, onClose: () => v
         missing: reason instanceof ApiError && reason.status === 404,
       });
       submitting.current = false; setBusy(false);
+      setSaving(false);
       return { ok: false, error: reason };
     }
     // The write has committed. A failed refresh must never invite resubmission of that write.
     request.current = null;
-    try { await onSaved(); } catch { /* The owning data context reports refresh errors. */ }
-    finally { onClose(); submitting.current = false; setBusy(false); }
+    try { if (!queued) await onSaved(); } catch { /* The owning data context reports refresh errors. */ }
+    finally { onClose(); submitting.current = false; setBusy(false); setSaving(false); }
     return { ok: true };
   }
 

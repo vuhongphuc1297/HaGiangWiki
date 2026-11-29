@@ -34,13 +34,17 @@ export type WeatherReading = {
   temperature: number; tempMin: number | null; tempMax: number | null;
   weatherCode: number; description: string; windSpeed: number | null; isForecast: boolean; notice?: string;
 };
-export type AuthMe = { user: User; trips: TripSummary[] };
+export type AuthMe = { user: User; trips: TripSummary[]; sessionExpiresAt?: string };
 export type Invite = { inviteCode?: string; inviteToken: string; inviteUrl: string; expiresAt: string };
 export type InvitePreview =
   | { valid: true; tripTitle: string; ownerName: string; durationDays: number }
   | { valid: false; message: string };
 
 export type ExpenseSplitType = 'EQUAL' | 'FOR_OTHER' | 'PERSONAL';
+export type NewExpense = {
+  title: string; amount: string; payerMemberId: string; splitType: ExpenseSplitType;
+  category: string | null; stopId?: string | null;
+};
 export type Expense = {
   id: string; tripId: string; title: string; amount: string; payerMemberId: string;
   splitType: ExpenseSplitType; category: string | null; stopId: string | null;
