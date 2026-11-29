@@ -2,9 +2,9 @@
 
 > Kế hoạch xây dựng ứng dụng lập lịch trình, bản đồ và quản lý chi tiêu du lịch dành cho hai người.
 
-- **Ngày cập nhật:** 18/11/2026.
+- **Ngày cập nhật:** 29/11/2026.
 - **Thư mục dự án:** `D:\Dev\HaGiangWiki`.
-- **Trạng thái:** đã hoàn thiện nền móng dữ liệu/xác thực (Tuần 1), lịch trình dùng chung đến Bước 2.4 (M1) và chi tiêu, quyết toán hai người, hành trang cá nhân riêng tư đến Bước 3.3 (M2); đã qua nghiệm thu mô phỏng hai phiên trình duyệt độc lập với 108/108 kiểm thử tự động, còn kiểm tra trên hai điện thoại thật và môi trường triển khai.
+- **Trạng thái:** đã hoàn thành MVP Tuần 5 trên nhánh tính năng. Đạt **148/148 kiểm thử tự động** và nghiệm thu ngoại tuyến trên Chrome với PostgreSQL cục bộ. Nghiệm thu trên hai điện thoại thật và môi trường triển khai thuộc bước tiếp theo.
 - **Khung thời gian tham khảo:** 6 tuần cho 1 lập trình viên làm toàn thời gian.
 - **Cách sử dụng:** thực hiện theo thứ tự phụ thuộc; chỉ đánh dấu hoàn thành khi đạt tiêu chí nghiệm thu, không chỉ khi đã viết xong giao diện.
 
@@ -151,13 +151,14 @@ flowchart TD
 
 **Công việc**
 
-- [ ] Lưu lịch trình đã tải để đọc khi mất mạng, kèm thời điểm cập nhật gần nhất.
-- [ ] Lưu bền vững khoản chi chờ gửi để không mất khi tải lại hoặc đóng/mở ứng dụng.
-- [ ] Đồng bộ hàng đợi khi có mạng, sử dụng cùng ID/khóa chống trùng khi gửi lại.
-- [ ] Hiển thị rõ Đang lưu, Đã lưu và Chưa đồng bộ.
-- [ ] Xử lý trường hợp server đã lưu nhưng client chưa nhận được phản hồi.
-- [ ] Xử lý xung đột version và trường hợp quyền truy cập bị thu hồi trong lúc ngoại tuyến.
-- [ ] Kiểm thử mất mạng, kết nối chập chờn, tải lại và thao tác đồng thời trên hai thiết bị.
+- [x] Cache App Shell và lưu lịch trình, sổ chi tiêu đã tải trong IndexedDB theo tài khoản/chuyến đi, kèm thời điểm lưu.
+- [x] Lưu bền vững khoản chi mới và giữ nguyên khóa chống trùng khi đóng/mở ứng dụng.
+- [x] Gửi hàng đợi tuần tự khi có mạng, quay lại ứng dụng hoặc chọn Đồng bộ ngay.
+- [x] Hiển thị Đang lưu, Đang đồng bộ, Ngoại tuyến, Chờ đồng bộ, Cần kiểm tra và Đã lưu.
+- [x] Gửi lại bằng đúng khóa khi phản hồi bị mất sau khi máy chủ ghi, kể cả sau mốc 24 giờ.
+- [x] Dừng tự gửi khoản lỗi truy cập hoặc gắn điểm dừng đã xóa. Chặn các chỉnh sửa cần kết nối và giữ kiểm tra xung đột version khi có mạng.
+- [x] Mô phỏng mất mạng và mở lại bản build trên Chrome, cùng các ca gửi đồng thời và thu hồi quyền trong kiểm thử tự động.
+- [ ] Nghiệm thu ngoại tuyến và đồng bộ trên hai điện thoại thật.
 
 **Nghiệm thu:** mất mạng vẫn đọc được lịch đã tải và thêm khoản chi chờ gửi; mở lại ứng dụng không mất hàng đợi; có mạng lại thì mỗi khoản được ghi đúng một lần. Không báo Đã lưu khi server chưa xác nhận và không ghi đè xung đột âm thầm.
 
@@ -195,8 +196,8 @@ Một hạng mục chỉ hoàn thành khi dữ liệu được lưu đúng, quy�
 - [x] Thêm khoản chi với đủ ba kiểu chia, sửa/xóa khoản chi và kiểm tra số dư.
 - [x] Kiểm tra tình huống tiền lẻ, số dư bằng 0 và ghi nhận chuyển trả một phần/toàn bộ.
 - [x] Kiểm tra khoản chi không thể gắn điểm dừng thuộc chuyến khác.
-- [ ] Ngắt mạng, đọc lịch đã tải, thêm khoản chi rồi đóng/mở lại ứng dụng.
-- [ ] Kết nối lại và gửi lại yêu cầu; mỗi khoản chi chỉ xuất hiện một lần.
+- [x] Trên Chrome, ngắt mạng, đọc lịch đã tải, thêm khoản chi rồi đóng/mở lại ứng dụng.
+- [x] Kết nối lại và gửi lại yêu cầu; mỗi khoản chi chỉ xuất hiện một lần.
 - [ ] Dịch vụ thời tiết/định tuyến lỗi; người dùng vẫn lập lịch và ghi tiền được.
 - [ ] Thu hồi quyền của B; các yêu cầu ghi tiếp theo từ B bị từ chối.
 - [ ] Xuất/sao lưu dữ liệu và xác minh dữ liệu có thể đọc, khôi phục hoặc nhập lại theo thiết kế.
@@ -211,8 +212,9 @@ Một hạng mục chỉ hoàn thành khi dữ liệu được lưu đúng, quy�
 | Tuần 1 | Đã có nền móng cục bộ; còn nghiệm thu triển khai | Prisma/PostgreSQL, session, lời mời, quyền và kiểm thử HTTP; hướng dẫn tại DATABASE.md, FRONTEND.md. |
 | Tuần 2 / M1 | Đạt mô phỏng hai phiên; chờ hai điện thoại thật | Bước 2.1–2.4; CRUD/xếp lịch, co ngày không mất dữ liệu, OWNER/MEMBER, 409, refresh, danh sách thành viên và mời từ TopBar; 64 test pass và ảnh nghiệm thu cục bộ. |
 | Tuần 3 / M2 | Đạt mô phỏng hai phiên; chờ hai điện thoại thật | Bước 3.1–3.3; Expense/Settlement BigInt, 3 kiểu chia, chuyển trả, hành trang cá nhân riêng tư (bỏ đồ chung theo quyết định chủ dự án); 108 test pass và ảnh nghiệm thu cục bộ. |
-| Tuần 4 | Chưa bắt đầu | Bản đồ/thời tiết hoạt động và có phương án khi lỗi. |
-| Tuần 5 | Chưa bắt đầu | Kết quả thử ngoại tuyến, gửi lại và xung đột. |
+| Tuần 4 | Đã hoàn thành bản đồ và thời tiết | Bản đồ Leaflet, định tuyến OSRM, thời tiết Open-Meteo và phương án khi dịch vụ ngoài lỗi. |
+| Bước 4.3 | Đã tích hợp vào `dev` | Danh mục hành trang, trang đầu, mã mời 6 ký tự và xóa chuyến. |
+| Tuần 5 | Đã hoàn thành trên nhánh tính năng. Chờ nghiệm thu thiết bị thật. | 11 ca `test:offline`, 18 ca `test:expenses`, 148 kiểm thử toàn repo. Chrome xác minh mở lại khi mất mạng, lưu hàng đợi và replay `X-Cache: HIT`. |
 | Tuần 6 / M3 | Chưa bắt đầu | Kết quả nghiệm thu trọn luồng và bản phát hành. |
 
 Khi chậm tiến độ, giảm mức hoàn thiện hình thức, lùi tính năng nâng cao và có thể lùi checklist nếu phần chi tiêu cần thêm thời gian. Giữ ưu tiên cho quyền truy cập, lưu dữ liệu, công nợ chính xác và sử dụng được trên hai điện thoại. Sau mỗi tuần, cập nhật trạng thái, bằng chứng nghiệm thu và thời gian dự kiến còn lại vào tài liệu này.
