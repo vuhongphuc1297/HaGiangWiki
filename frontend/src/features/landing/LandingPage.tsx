@@ -7,6 +7,7 @@ import { ErrorNotice } from '../../components/ui/Feedback';
 import { useTrip } from '../../context/TripContext';
 import { ROAD_IMAGE } from '../../types/api';
 import { inviteTokenFromInput } from './inviteInput';
+import { PendingExpenses } from '../expenses/PendingExpenses';
 
 export function LandingPage() {
   const { trip, user, error, loading, refresh } = useTrip();
@@ -54,6 +55,7 @@ export function LandingPage() {
           <ErrorNotice>{error}</ErrorNotice>
           <Button tone="secondary" disabled={loading} onClick={() => { void refresh(); }}>Thử lại kết nối</Button>
         </div>}
+        <PendingExpenses />
 
         <Link to="/onboarding" className="relative flex min-h-12 items-center justify-center gap-2 rounded-btn border border-accent bg-accent px-4 py-3 text-sm font-semibold text-surface hover:bg-accent/90">
           Tạo chuyến đi mới <ArrowRight className="absolute right-4 size-5" aria-hidden="true" />

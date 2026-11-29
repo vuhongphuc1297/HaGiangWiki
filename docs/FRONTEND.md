@@ -84,3 +84,13 @@ Bản đồ hiện là màn hình chờ. Hành lý đã kết nối API riêng t
 Ảnh nghiệm thu và receipt có hash nằm tại `tmp/frontend-verification/visual-evidence.json`. Dữ liệu QA được dọn riêng; dữ liệu seed giữ nguyên. Bộ test HTTP có 30 kiểm tra pass; TypeScript và build của hai workspace đều thành công.
 
 Khi triển khai frontend, cấu hình SPA fallback về `index.html` để mở trực tiếp `/join/:token` và `/onboarding`, đồng thời reverse proxy `/api` sang backend. `vite preview` chỉ xem bản build; cấu hình proxy hiện tại dành cho dev server. Giữ frontend/API cùng origin khi triển khai để cookie hoạt động như môi trường dev.
+
+## Tuần 5 — Ngoại tuyến
+
+- Mở chuyến đi riêng khi đang có mạng để Service Worker cài App Shell và tải bản lưu lịch trình, sổ chi tiêu. Sau đó có thể mở lại `/trip` và đọc lịch theo ngày, điểm dừng, ghi chú, dự toán và sổ chi tiêu. Banner hiển thị thời điểm lưu của từng bản dữ liệu.
+- IndexedDB lưu bản xác nhận mới nhất theo cặp `userId` và `tripId`. Ứng dụng dùng danh tính đã xác minh gần nhất và thời hạn phiên để chọn bản lưu khi mất mạng. Phản hồi từ chối truy cập xóa snapshot tương ứng. Đăng xuất và xóa chuyến thành công cũng dọn hàng đợi liên quan. Đổi tài khoản trên cùng trình duyệt xóa dữ liệu cục bộ của tài khoản trước đó.
+- Có thể thêm khoản chi mới từ tab **Chi tiêu** hoặc từ thẻ điểm dừng. Sửa/xếp lịch trình, sửa/xóa khoản chi, chuyển trả và các thao tác hành trang cần kết nối. Chi tiết hàng đợi và phục hồi tại [FRONTEND_EXPENSES.md](FRONTEND_EXPENSES.md).
+
+Bản build tạo `sw-assets.js` chứa danh sách HTML, bundle Vite (kể cả chunk tải theo nhu cầu), manifest, icon và ảnh trang đầu. **Cloudflare Pages** cần phục vụ `sw.js` và `sw-assets.js` ở gốc cùng một bản build. `frontend/public/_headers` yêu cầu trình duyệt kiểm tra lại hai tệp này. Worker mới chờ các tab dùng bản cũ đóng để tránh trộn HTML và bundle khác phiên bản. Các request `/api` đi qua Pages Functions như bình thường. Triển khai backend có kiểm tra `X-Expected-User-Id` trước frontend để bảo vệ đồng bộ khi cookie đổi tài khoản. Xem [Cloudflare Pages Headers](https://developers.cloudflare.com/pages/configuration/headers/) và [Cloudflare Pages SPA routing](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering).
+
+`npm run test:offline` chạy bộ kiểm thử snapshot, hàng đợi và phạm vi cache của Worker. Nghiệm thu bản build trên Chrome dùng PostgreSQL cục bộ và ngắt mạng ở trình duyệt. Nghiệm thu iOS/Android trên hai điện thoại thật vẫn còn trong kế hoạch.

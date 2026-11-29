@@ -11,7 +11,8 @@
     "test:sync": "node --experimental-strip-types --test tests/return-sync.test.ts",
     "test:expense-ui": "node --experimental-strip-types --test tests/expense-form.test.ts",
     "test:packing-ui": "node --experimental-strip-types --test tests/packing-store.test.ts",
-    "test:landing": "node --experimental-strip-types --test tests/invite-input.test.ts"
+    "test:landing": "node --experimental-strip-types --test tests/invite-input.test.ts",
+    "test:offline": "node --experimental-strip-types --test tests/offline-queue.test.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",

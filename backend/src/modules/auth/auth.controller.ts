@@ -13,7 +13,7 @@ export const register: RequestHandler = async (req, res) => {
 export const me: RequestHandler = async (req, res) => {
   if (!req.user) throw new HttpError(401, AUTH_REQUIRED);
   const trips = await currentUser(req.user.id);
-  res.json({ user: { id: req.user.id, displayName: req.user.displayName }, trips });
+  res.json({ user: { id: req.user.id, displayName: req.user.displayName }, trips, sessionExpiresAt: req.session!.expiresAt });
 };
 
 export const logout: RequestHandler = async (req, res) => {

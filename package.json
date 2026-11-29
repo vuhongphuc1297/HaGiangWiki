@@ -24,7 +24,8 @@
     "test:packing": "npm run test:packing --workspace backend",
     "test:packing-ui": "npm run test:packing-ui --workspace frontend",
     "test:external": "npm run test:external --workspace backend",
-    "test:landing": "npm run test:landing --workspace frontend"
+    "test:landing": "npm run test:landing --workspace frontend",
+    "test:offline": "npm run test:offline --workspace frontend"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

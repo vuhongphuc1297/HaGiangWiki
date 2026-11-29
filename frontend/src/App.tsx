@@ -7,6 +7,7 @@ import { LandingPage } from './features/landing/LandingPage';
 import { OnboardingPage } from './features/trip/OnboardingPage';
 import { JoinTripPage } from './features/invite/JoinTripPage';
 import { ExpensesProvider } from './features/expenses/ExpenseContext';
+import { ExpenseQueueProvider } from './features/expenses/ExpenseQueueContext';
 import { PackingProvider } from './features/packing/PackingContext';
 
 function ScrollToTop() {
@@ -36,12 +37,12 @@ function PersonalTripPage() {
 }
 
 export default function App() {
-  return <BrowserRouter><TripProvider><ScrollToTop /><MobileContainer><Routes>
+  return <BrowserRouter><TripProvider><ExpenseQueueProvider><ScrollToTop /><MobileContainer><Routes>
     <Route path="/" element={<EntryPage />} />
     <Route path="/trip" element={<PersonalTripPage />} />
     <Route path="/demo" element={<DemoTripProvider><TripWorkspace /></DemoTripProvider>} />
     <Route path="/onboarding" element={<OnboardingPage />} />
     <Route path="/join/:token" element={<JoinTripPage />} />
     <Route path="*" element={<Navigate to="/" replace />} />
-  </Routes></MobileContainer></TripProvider></BrowserRouter>;
+  </Routes></MobileContainer></ExpenseQueueProvider></TripProvider></BrowserRouter>;
 }
