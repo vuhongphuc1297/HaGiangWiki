@@ -5,9 +5,11 @@ import { HttpError, TRIP_ACCESS_DENIED, VersionConflictError } from '../../utils
 import { inTransaction } from '../../utils/transaction.js';
 import { lockTripForMutation } from '../trip/trip.lock.js';
 import { calculateExpenseSummary } from './expense.calculator.js';
+import { cleanExpenseCategory } from './expense.validation.js';
 import type { CreateExpenseInput, CreateSettlementInput, DeleteExpenseInput, UpdateExpenseInput } from './expense.validation.js';
 
 const EXPENSE_VERSION_CONFLICT = 'Khoản chi vừa được thay đổi trên thiết bị khác. Vui lòng tải lại trước khi sửa tiếp.';
+const categoryKey = (name: string) => cleanExpenseCategory(name).toLowerCase();
 
 function checkMemberPair(members: readonly TripMember[]) {
   // Revoked members remain in the ledger so revocation never erases their debt.
@@ -59,16 +61,39 @@ export function listExpenses(tripId: string, userId: string) {
       include: {
         members: { orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }] },
         expenses: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        expenseCategories: { select: { name: true, nameKey: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         transfers: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
     if (!trip) throw new HttpError(403, TRIP_ACCESS_DENIED);
     checkMemberPair(trip.members);
+    const categories = new Map(trip.expenseCategories.map(({ name, nameKey }) => [nameKey, name]));
+    for (const expense of trip.expenses) {
+      if (!expense.category) continue;
+      const key = categoryKey(expense.category);
+      if (key && !categories.has(key)) categories.set(key, cleanExpenseCategory(expense.category));
+    }
     return {
-      expenses: trip.expenses, settlements: trip.transfers,
+      expenses: trip.expenses, categories: [...categories.values()], settlements: trip.transfers,
       summary: calculateExpenseSummary(trip.members.map((member) => member.id), trip.budget, trip.expenses, trip.transfers),
     };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+
+export function createExpenseCategory(tripId: string, userId: string, name: string, transaction?: Prisma.TransactionClient) {
+  return inTransaction(async (tx) => {
+    await lockLedger(tx, tripId, userId);
+    const nameKey = categoryKey(name);
+    const used = await tx.expense.findMany({ where: { tripId, deletedAt: null, category: { not: null } }, distinct: ['category'], select: { category: true } });
+    if (used.some(({ category }) => category && categoryKey(category) === nameKey)) {
+      throw new HttpError(409, 'Chuyến đi đã có danh mục chi tiêu với tên này.');
+    }
+    const [saved] = await tx.expenseCategory.createManyAndReturn({
+      data: [{ tripId, name, nameKey }], skipDuplicates: true, select: { name: true },
+    });
+    if (!saved) throw new HttpError(409, 'Chuyến đi đã có danh mục chi tiêu với tên này.');
+    return saved;
+  }, transaction);
 }
 
 export function createExpense(tripId: string, userId: string, input: CreateExpenseInput, idempotencyKey: string, transaction?: Prisma.TransactionClient) {

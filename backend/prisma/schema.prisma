@@ -52,6 +52,7 @@ model Trip {
   invites            TripInvite[]
   stops              Stop[]
   expenses           Expense[]
+  expenseCategories  ExpenseCategory[]
   transfers          SettlementTransfer[]
   packingItems       PackingItem[]
   idempotencyRecords IdempotencyRecord[]
@@ -124,6 +125,18 @@ model Stop {
 
   @@unique([tripId, id])
   @@index([tripId, day, orderIndex])
+}
+
+model ExpenseCategory {
+  id        String   @id @default(cuid())
+  tripId    String
+  name      String
+  nameKey   String
+  createdAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, nameKey])
 }
 
 model Expense {

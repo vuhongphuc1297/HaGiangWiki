@@ -18,7 +18,7 @@ type TransferPayload = {
   notes: string | null; deletedAt: string | null; idempotencyKey: string;
 };
 type LedgerPayload = {
-  expenses: ExpensePayload[]; settlements: TransferPayload[];
+  expenses: ExpensePayload[]; categories: string[]; settlements: TransferPayload[];
   summary: {
     totalSpent: string; budget: string; remainingBudget: string; spentByMember: Record<string, string>;
     settlement: { debtorMemberId: string | null; creditorMemberId: string | null; netAmount: string; isSettled: boolean };
@@ -151,6 +151,38 @@ test('Expense and settlement HTTP/PostgreSQL integration', { timeout: 120_000 },
   }
   const currentExpense = (id: string) => prisma.expense.findUniqueOrThrow({ where: { id } });
   const currentTransfer = (id: string) => prisma.settlementTransfer.findUniqueOrThrow({ where: { id } });
+
+  await t.test('categories start empty, are shared only in their trip, and preserve legacy expense categories', async () => {
+    const trip = await newTrip('categories');
+    const otherTrip = await newTrip('other-categories');
+    const path = `${expensesUrl(trip.id)}/categories`;
+    assert.deepEqual((await ledger(trip.id)).categories, []);
+    const old = await add(trip.id, trip.a, '20000', 'EQUAL', { category: '  Vé tham quan  ' });
+    const options = { method: 'POST', key: randomUUID(), body: { name: '  Đồ  ăn  '.normalize('NFD') } };
+    for (const [cookie, status] of [[undefined, 401], [outsider.cookie, 403]] as const) {
+      assert.equal((await api(path, { ...options, cookie })).response.status, status);
+    }
+    assert.equal((await api(path, { method: 'POST', cookie: companion.cookie, body: { name: '  ' } })).response.status, 400);
+    const created = await api(path, { ...options, cookie: companion.cookie });
+    assert.equal(created.response.status, 201);
+    assert.deepEqual(created.body, { name: 'Đồ ăn' });
+    const replay = await api(path, { ...options, cookie: companion.cookie });
+    assert.equal(replay.response.headers.get('X-Cache'), 'HIT');
+    assert.deepEqual(replay.body, created.body);
+    for (const name of ['ĐỒ  ĂN', 'vé tham quan']) {
+      assert.equal((await api(path, { method: 'POST', cookie: owner.cookie, body: { name } })).response.status, 409);
+    }
+    assert.deepEqual((await ledger(otherTrip.id)).categories, []);
+    assert.deepEqual((await ledger(trip.id)).categories, ['Đồ ăn', 'Vé tham quan']);
+    const changed = await api<ExpensePayload>(`${expensesUrl(trip.id)}/${old.id}`, {
+      method: 'PATCH', cookie: companion.cookie, body: { category: 'Đồ ăn', version: old.version },
+    });
+    assert.equal(changed.response.status, 200);
+    assert.equal(changed.body.category, 'Đồ ăn');
+    assert.equal((await ledger(trip.id)).summary.totalSpent, '20000');
+    await expectDebt(trip.id, trip.b, trip.a, '10000');
+  });
+
   async function snapshot(tripId: string) {
     return {
       trip: await prisma.trip.findUniqueOrThrow({ where: { id: tripId } }),

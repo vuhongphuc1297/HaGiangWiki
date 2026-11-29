@@ -6,8 +6,9 @@ import { Button } from '../../components/ui/Button';
 import { ApiError } from '../../services/api';
 import type { Expense, ExpenseSplitType, Stop, Trip } from '../../types/api';
 import { initial, money } from '../../utils/format';
-import { amountInput, expenseCategories, formattedAmount, positiveAmount } from './expense.form';
+import { amountInput, expenseCategoryKey, formattedAmount, groupExpenses, positiveAmount } from './expense.form';
 import { ExpenseRequestFailure, ExpenseSpinner, useLedgerMutation } from './ExpenseFormShared';
+import { useExpenses } from './ExpenseContext';
 import { useExpenseQueue } from './ExpenseQueueContext';
 
 type SavedProps = { trip: Trip; onSaved: () => Promise<void>; onClose: () => void };
@@ -32,6 +33,11 @@ function ExpenseEditor({ trip, currentUserId, initialStop, expense, onSaved, onC
   currentUserId?: string; initialStop?: Stop; expense?: Expense; onReload?: () => Promise<void>;
 }) {
   const id = useId();
+  const { data } = useExpenses();
+  // Older offline snapshots contain category names only on their expenses.
+  const categories = data?.categories ?? (data
+    ? groupExpenses(data, data.expenses.filter((item) => !item.deletedAt)).filter(([key]) => key !== '').map(([, group]) => group.name)
+    : []);
   const active = trip.members.filter((member) => member.status === 'ACTIVE');
   const [draft, setDraft] = useState<Draft>(() => ({
     title: expense?.title ?? (initialStop ? `Chi tiêu tại ${initialStop.name}`.slice(0, 160) : ''),
@@ -116,11 +122,57 @@ function ExpenseEditor({ trip, currentUserId, initialStop, expense, onSaved, onC
             : other ? <><p><strong>{payer.nickname || payer.displayName}</strong> chịu {money((BigInt(amount) - otherShare).toString())} · <strong>{other.nickname || other.displayName}</strong> chịu {money(otherShare.toString())}</p><p className="mt-1 text-xs">{other.nickname || other.displayName} nợ người trả thêm {money(otherShare.toString())}.</p></>
               : <p>Chưa có bạn đồng hành, khoản này chưa phát sinh công nợ.</p>}
         </div>}
-        <div><label className="field-label" htmlFor={`${id}-category`}>Danh mục</label><select {...fieldProps('category')} className="field" value={draft.category} onChange={(event) => change('category', event.target.value)}><option value="">Chưa chọn</option>{draft.category && !expenseCategories.includes(draft.category) && <option value={draft.category}>{draft.category}</option>}{expenseCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select>{fieldError('category')}</div>
+        <div>
+          <label className="field-label" htmlFor={`${id}-category`}>Danh mục</label>
+          <select {...fieldProps('category')} className="field truncate" value={expenseCategoryKey(draft.category)} onChange={(event) => {
+            change('category', categories.find((name) => expenseCategoryKey(name) === event.target.value) ?? '');
+          }}>
+            <option value="">Chưa phân loại</option>
+            {draft.category && !categories.some((name) => expenseCategoryKey(name) === expenseCategoryKey(draft.category)) && <option value={expenseCategoryKey(draft.category)}>{draft.category}</option>}
+            {categories.map((name) => <option key={name} value={expenseCategoryKey(name)}>{name}</option>)}
+          </select>
+          {fieldError('category')}
+        </div>
         <div><label className="field-label" htmlFor={`${id}-stopId`}>Gắn với điểm dừng</label><select {...fieldProps('stopId')} className="field max-w-full" value={draft.stopId} onChange={(event) => change('stopId', event.target.value)}><option value="">Khoản chi chung không gắn điểm</option>{retainedStop && <option value={expense!.stopId!}>Điểm dừng đã xóa · giữ liên kết cũ</option>}{trip.stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.name} · {stop.day === 0 ? 'Kho tạm' : `Ngày ${stop.day}`}</option>)}</select>{fieldError('stopId')}</div>
       </fieldset>
       <ExpenseRequestFailure failure={mutation.failure} onReload={onReload ? () => { void reload(); } : undefined} busy={pending} hasDraft />
       <Button className="w-full text-base" type="submit" disabled={pending || Boolean(mutation.failure?.conflict)}>{mutation.busy ? <ExpenseSpinner /> : expense ? <Save className="size-5" aria-hidden="true" /> : <Plus className="size-5" aria-hidden="true" />}{mutation.busy ? 'Đang lưu…' : expense ? 'Lưu thay đổi' : 'Lưu khoản chi'}</Button>
+    </form>
+  </Sheet>;
+}
+
+export function AddExpenseCategoryModal({ trip, onSaved, onClose }: SavedProps) {
+  const id = useId();
+  const [name, setName] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const mutation = useLedgerMutation(onSaved, onClose);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const clean = name.normalize('NFC').trim().replace(/\s+/g, ' ');
+    if (!clean || clean.length > 60) {
+      setInvalid(true);
+      document.getElementById(id)?.focus();
+      return;
+    }
+    void mutation.run(`/trips/${encodeURIComponent(trip.id)}/expenses/categories`, 'POST', { name: clean });
+  }
+
+  return <Sheet open title="Tạo danh mục chi tiêu" busy={mutation.busy} onClose={onClose}>
+    <form onSubmit={submit} className="space-y-4">
+      <div>
+        <label className="field-label" htmlFor={id}>Tên danh mục</label>
+        <input id={id} className="field" value={name} autoFocus maxLength={60} disabled={mutation.busy} aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined} onChange={(event) => {
+            setName(event.target.value); setInvalid(false); mutation.clearFailure();
+          }} />
+        {invalid && <p id={`${id}-error`} role="alert" className="mt-1 text-xs leading-5 text-state-error">Nhập tên danh mục từ 1 đến 60 ký tự.</p>}
+      </div>
+      <ExpenseRequestFailure failure={mutation.failure} busy={mutation.busy} />
+      <div className="flex gap-3">
+        <Button tone="secondary" className="flex-1" onClick={onClose} disabled={mutation.busy}>Đóng</Button>
+        <Button type="submit" className="flex-1" disabled={mutation.busy}>{mutation.busy ? <ExpenseSpinner /> : 'Tạo danh mục'}</Button>
+      </div>
     </form>
   </Sheet>;
 }

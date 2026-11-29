@@ -4,7 +4,7 @@ import { expenseIdempotency, idempotency } from '../../middlewares/idempotency.m
 import { validateBody } from '../../middlewares/validate.middleware.js';
 import { HttpError } from '../../utils/httpError.js';
 import * as controller from './expense.controller.js';
-import { createExpenseSchema, createSettlementSchema, deleteExpenseQuerySchema, deleteExpenseSchema, expenseIdempotencyKeySchema, updateExpenseSchema } from './expense.validation.js';
+import { createExpenseCategorySchema, createExpenseSchema, createSettlementSchema, deleteExpenseQuerySchema, deleteExpenseSchema, expenseIdempotencyKeySchema, updateExpenseSchema } from './expense.validation.js';
 
 function validateKey(required = false): RequestHandler {
   return (req, _res, next) => {
@@ -27,6 +27,7 @@ const validateDeleteVersion: RequestHandler = (req, _res, next) => {
 export const expenseRouter = Router({ mergeParams: true });
 expenseRouter.get('/', controller.list);
 expenseRouter.post('/', validateBody(createExpenseSchema), validateKey(true), expenseIdempotency, controller.create);
+expenseRouter.post('/categories', validateBody(createExpenseCategorySchema), validateKey(), idempotency, controller.createCategory);
 expenseRouter.patch('/:expenseId', validateBody(updateExpenseSchema), validateKey(), idempotency, controller.update);
 expenseRouter.delete('/:expenseId', validateDeleteVersion, validateKey(), idempotency, controller.remove);
 
