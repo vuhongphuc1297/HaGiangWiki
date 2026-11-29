@@ -56,7 +56,7 @@ export type ExpenseSummary = {
     debtorMemberId: string | null; creditorMemberId: string | null; netAmount: string; isSettled: boolean;
   };
 };
-export type ExpenseLedger = { expenses: Expense[]; settlements: SettlementTransfer[]; summary: ExpenseSummary };
+export type ExpenseLedger = { expenses: Expense[]; categories?: string[]; settlements: SettlementTransfer[]; summary: ExpenseSummary };
 
 export type PackingCategory = { id: string; name: string };
 export type PackingItem = {

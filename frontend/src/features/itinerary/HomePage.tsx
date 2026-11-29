@@ -20,7 +20,7 @@ import { ExpensesPage } from '../expenses/ExpensesPage';
 import { useExpenses } from '../expenses/ExpenseContext';
 import { PackingPage } from '../packing/PackingPage';
 import { usePacking } from '../packing/PackingContext';
-import { AddExpenseModal, EditExpenseModal, DeleteExpenseDialog } from '../expenses/ExpenseModals';
+import { AddExpenseCategoryModal, AddExpenseModal, EditExpenseModal, DeleteExpenseDialog } from '../expenses/ExpenseModals';
 import { SettlementModal, DeleteSettlementDialog } from '../expenses/SettlementModal';
 import type { Expense, ExpenseSummary, SettlementTransfer, Stop, Trip, TripUpdate } from '../../types/api';
 
@@ -29,6 +29,7 @@ const MapPage = lazy(() => import('../map/MapPage').then(({ MapPage }) => ({ def
 type Modal = { kind: 'settings' | 'invite' | 'members' | 'add' | 'demo' }
   | { kind: 'edit-trip'; trip: Trip } | { kind: 'assign' | 'edit' | 'delete'; trip: Trip; stop: Stop; focusCoordinates?: boolean }
   | { kind: 'add-expense'; trip: Trip; stop?: Stop }
+  | { kind: 'add-expense-category'; trip: Trip }
   | { kind: 'edit-expense' | 'delete-expense'; trip: Trip; expense: Expense }
   | { kind: 'settlement'; trip: Trip; summary: ExpenseSummary }
   | { kind: 'delete-settlement'; trip: Trip; settlement: SettlementTransfer } | null;
@@ -94,7 +95,7 @@ export function HomePage() {
         <DayTabs trip={trip} day={day} onChange={setSelectedDay} disabled={reordering || loading} />
         {day === 0 ? <PlacePool key={trip.id} trip={trip} disabled={loading} onAssign={(stop) => openStop('assign', stop)} onEdit={(stop) => openStop('edit', stop)} onDelete={(stop) => openStop('delete', stop)} /> : <Timeline key={`${trip.id}:${day}`} trip={trip} day={day} isDemo={isDemo} disabled={reordering || loading} onEdit={(stop) => openStop('edit', stop)} onDelete={(stop) => openStop('delete', stop)} onDemo={() => setModal({ kind: 'demo' })} onAddExpense={addExpense} onRefresh={refreshStops} onBusyChange={setReordering} />}
         <div className="fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[420px] border-t border-border-main bg-bg-page px-5 py-3"><Button className="w-full text-base" disabled={reordering || loading} onClick={() => { if (isDemo) useTemplate(); else setModal({ kind: 'add' }); }}><Plus className="size-5" aria-hidden="true" />Thêm địa điểm</Button></div>
-      </> : tab === 'expenses' ? <ExpensesPage trip={trip} isDemo={isDemo} onCreate={useTemplate} onAdd={() => addExpense()} onEdit={(expense) => editExpense('edit-expense', expense)} onDelete={(expense) => editExpense('delete-expense', expense)} onSettlement={() => { if (expenses.data) setModal({ kind: 'settlement', trip, summary: expenses.data.summary }); }} onDeleteSettlement={(settlement) => setModal({ kind: 'delete-settlement', trip, settlement })} /> : tab === 'packing' ? <PackingPage isDemo={isDemo} onCreate={useTemplate} /> : <Suspense fallback={<Loading />}>
+      </> : tab === 'expenses' ? <ExpensesPage trip={trip} isDemo={isDemo} onCreate={useTemplate} onAdd={() => addExpense()} onAddCategory={() => setModal({ kind: 'add-expense-category', trip })} onEdit={(expense) => editExpense('edit-expense', expense)} onDelete={(expense) => editExpense('delete-expense', expense)} onSettlement={() => { if (expenses.data) setModal({ kind: 'settlement', trip, summary: expenses.data.summary }); }} onDeleteSettlement={(settlement) => setModal({ kind: 'delete-settlement', trip, settlement })} /> : tab === 'packing' ? <PackingPage isDemo={isDemo} onCreate={useTemplate} /> : <Suspense fallback={<Loading />}>
         <MapPage key={trip.id} trip={trip} isDemo={isDemo} onSelectStop={selectMappedStop} onAddCoordinates={(stop) => openStop('edit', stop, true)} />
       </Suspense>}
     </main>}
@@ -107,6 +108,7 @@ export function HomePage() {
     {stopModal?.kind === 'assign' && trip && stopModal.trip.id === trip.id && !isDemo && <AssignStopModal trip={stopModal.trip} stop={stopModal.stop} onSaved={afterSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}
     {stopModal?.kind === 'edit' && trip && stopModal.trip.id === trip.id && !isDemo && <EditStopModal trip={stopModal.trip} stop={stopModal.stop} focusCoordinates={stopModal.focusCoordinates} onSaved={afterSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}
     {stopModal?.kind === 'delete' && trip && stopModal.trip.id === trip.id && !isDemo && <DeleteStopDialog trip={stopModal.trip} stop={stopModal.stop} onSaved={afterSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}
+    {modal?.kind === 'add-expense-category' && trip?.id === modal.trip.id && !isDemo && <AddExpenseCategoryModal trip={modal.trip} onSaved={expenses.refresh} onClose={() => setModal(null)} />}
     {modal?.kind === 'add-expense' && trip?.id === modal.trip.id && !isDemo && <AddExpenseModal trip={modal.trip} currentUserId={user?.id} initialStop={modal.stop} onSaved={refreshAll} onClose={() => setModal(null)} />}
     {modal?.kind === 'edit-expense' && trip?.id === modal.trip.id && !isDemo && <EditExpenseModal trip={modal.trip} expense={modal.expense} currentUserId={user?.id} onSaved={refreshAll} onReload={reloadExpenses} onClose={() => setModal(null)} />}
     {modal?.kind === 'delete-expense' && trip?.id === modal.trip.id && !isDemo && <DeleteExpenseDialog trip={modal.trip} expense={modal.expense} onSaved={refreshAll} onReload={reloadExpenses} onClose={() => setModal(null)} />}

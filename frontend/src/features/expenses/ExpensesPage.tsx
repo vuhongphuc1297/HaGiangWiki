@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
-import { ArrowRight, ArrowRightLeft, Check, CircleCheck, MapPin, Pencil, Plus, ReceiptText, RefreshCw, Scale, Trash2, Wallet } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Check, CircleCheck, FolderPlus, MapPin, Pencil, Plus, ReceiptText, RefreshCw, Scale, Trash2, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { ErrorNotice } from '../../components/ui/Feedback';
 import { cn } from '../../lib/utils';
 import type { Expense, ExpenseSummary, SettlementTransfer, Trip, TripMember } from '../../types/api';
 import { initial, money } from '../../utils/format';
 import { useExpenses } from './ExpenseContext';
+import { groupExpenses } from './expense.form';
 
 type Props = {
   trip: Trip; isDemo: boolean;
-  onCreate: () => void; onAdd: () => void;
+  onCreate: () => void; onAdd: () => void; onAddCategory: () => void;
   onEdit: (expense: Expense) => void; onDelete: (expense: Expense) => void;
   onSettlement: () => void; onDeleteSettlement: (settlement: SettlementTransfer) => void;
 };
@@ -30,11 +31,12 @@ function entryDate(value: string, timezone: string) {
   catch { return ''; }
 }
 
-export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onEdit, onDelete, onSettlement, onDeleteSettlement }: Props) {
+export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onAddCategory, onEdit, onDelete, onSettlement, onDeleteSettlement }: Props) {
   const { data, loading, refreshing, error, refresh } = useExpenses();
   // Entering the ledger must include expenses added while this user viewed another tab.
   useEffect(() => { void refresh(); }, [refresh]);
   const expenses = data ? [...data.expenses].filter((expense) => !expense.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)) : [];
+  const groups = data ? groupExpenses(data, expenses) : [];
   const settlements = data ? [...data.settlements].filter((settlement) => !settlement.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)) : [];
   const findMember = (id: string | null) => trip.members.find((member) => member.id === id);
 
@@ -63,41 +65,50 @@ export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onEdit, onDelete, 
         <SettlementCard trip={trip} summary={data.summary} onSettlement={onSettlement} />
 
         <section aria-labelledby="expense-list-heading" className="mt-7">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 id="expense-list-heading" className="font-serif text-2xl font-bold">Các khoản chi</h2>
-            <span className="shrink-0 text-xs tabular-nums text-text-muted">{expenses.length} khoản</span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <h2 id="expense-list-heading" className="font-serif text-xl font-bold min-[360px]:text-2xl">Các khoản chi</h2>
+            <Button tone="secondary" className="min-h-11 gap-1.5 px-3 py-2 text-xs" onClick={onAddCategory}>
+              <FolderPlus className="size-4" aria-hidden="true" />Tạo danh mục
+            </Button>
           </div>
-          {expenses.length === 0 ? <div className="rounded-card border border-dashed border-border-main px-4 py-7 text-center">
+          {groups.length === 0 ? <div className="rounded-card border border-dashed border-border-main px-4 py-7 text-center">
             <ReceiptText className="mx-auto mb-3 size-7 text-accent" strokeWidth={1.5} aria-hidden="true" />
             <h3 className="font-serif text-xl font-semibold">Bắt đầu từ khoản đầu tiên.</h3>
             <p className="mt-2 text-sm leading-6 text-text-muted">Bấm Thêm khoản chi để ghi lại tiền ăn, phòng nghỉ hoặc vé tham quan.</p>
-          </div> : <ul className="space-y-3">
-            {expenses.map((expense) => {
-              const payer = findMember(expense.payerMemberId);
-              const stop = trip.stops.find((item) => item.id === expense.stopId);
-              return <li key={expense.id}><article className="rounded-card border border-border-main bg-surface p-3.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="break-words font-semibold leading-6">{expense.title}</h3>
-                    <p className="mt-0.5 break-words text-xs leading-5 text-text-muted">{expense.category || 'Khác'}</p>
-                  </div>
-                  <p className="max-w-[55%] break-words text-right text-base font-semibold tabular-nums leading-6 [overflow-wrap:anywhere]">{amountText(expense.amount)}</p>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-xs">
-                  <span className="inline-flex min-w-0 items-center gap-1.5"><Avatar member={payer} /><span className="min-w-0 break-words leading-5">{memberName(payer)} trả</span></span>
-                  <span className={cn('rounded-btn px-2 py-1 text-[10px] font-medium', expense.splitType === 'PERSONAL' ? 'bg-bg-page text-text-muted' : 'bg-accent-soft text-accent')}>{splitNames[expense.splitType]}</span>
-                </div>
-                {expense.stopId && <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-text-muted"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{stop ? stop.name : 'Điểm dừng đã được xóa'}</span></p>}
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1 border-t border-border-main/60 pt-1">
-                  <time dateTime={expense.createdAt} className="text-[10px] leading-5 text-text-muted">{entryDate(expense.createdAt, trip.timezone)}</time>
-                  <div className="flex items-center gap-1">
-                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-btn px-2 text-xs font-medium text-accent hover:bg-accent-soft" aria-label={`Sửa khoản chi ${expense.title}`} onClick={() => onEdit(expense)}><Pencil className="size-3.5" aria-hidden="true" />Sửa</button>
-                    <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-btn px-2 text-xs font-medium text-state-error hover:bg-state-error/5" aria-label={`Xóa khoản chi ${expense.title}`} onClick={() => onDelete(expense)}><Trash2 className="size-3.5" aria-hidden="true" />Xóa</button>
-                  </div>
-                </div>
-              </article></li>;
-            })}
-          </ul>}
+          </div> : <div className="space-y-5">
+            {groups.map(([key, group], index) => <section key={key} aria-labelledby={`expense-category-${index}`}>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border-main pb-1.5">
+                <h3 id={`expense-category-${index}`} className="min-w-0 font-semibold text-accent [overflow-wrap:anywhere]">{group.name}</h3>
+                <p className="max-w-full text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{amountText(group.total.toString())}</p>
+              </div>
+              {group.expenses.length === 0 ? <p className="text-xs leading-5 text-text-muted">Chưa có khoản chi.</p> : <ul className="space-y-3">
+                {group.expenses.map((expense) => {
+                  const payer = findMember(expense.payerMemberId);
+                  const stop = trip.stops.find((item) => item.id === expense.stopId);
+                  return <li key={expense.id}><article className="rounded-card border border-border-main bg-surface p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="break-words font-semibold leading-6 [overflow-wrap:anywhere]">{expense.title}</h4>
+                      </div>
+                      <p className="max-w-[55%] break-words text-right text-base font-semibold tabular-nums leading-6 [overflow-wrap:anywhere]">{amountText(expense.amount)}</p>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2 text-xs">
+                      <span className="inline-flex min-w-0 items-center gap-1.5"><Avatar member={payer} /><span className="min-w-0 break-words leading-5">{memberName(payer)} trả</span></span>
+                      <span className={cn('rounded-btn px-2 py-1 text-[10px] font-medium', expense.splitType === 'PERSONAL' ? 'bg-bg-page text-text-muted' : 'bg-accent-soft text-accent')}>{splitNames[expense.splitType]}</span>
+                    </div>
+                    {expense.stopId && <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-text-muted"><MapPin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{stop ? stop.name : 'Điểm dừng đã được xóa'}</span></p>}
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-1 border-t border-border-main/60 pt-1">
+                      <time dateTime={expense.createdAt} className="text-[10px] leading-5 text-text-muted">{entryDate(expense.createdAt, trip.timezone)}</time>
+                      <div className="flex items-center gap-1">
+                        <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-btn px-2 text-xs font-medium text-accent hover:bg-accent-soft" aria-label={`Sửa khoản chi ${expense.title}`} onClick={() => onEdit(expense)}><Pencil className="size-3.5" aria-hidden="true" />Sửa</button>
+                        <button type="button" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-btn px-2 text-xs font-medium text-state-error hover:bg-state-error/5" aria-label={`Xóa khoản chi ${expense.title}`} onClick={() => onDelete(expense)}><Trash2 className="size-3.5" aria-hidden="true" />Xóa</button>
+                      </div>
+                    </div>
+                  </article></li>;
+                })}
+              </ul>}
+            </section>)}
+          </div>}
         </section>
 
         <section aria-labelledby="settlement-history-heading" className="mt-7">
