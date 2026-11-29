@@ -7,6 +7,7 @@ import { BottomNav } from '../../components/layout/BottomNav';
 import type { MainTab } from '../../components/layout/BottomNav';
 import { Button } from '../../components/ui/Button';
 import { ErrorNotice, Loading } from '../../components/ui/Feedback';
+import { OfflineNotice } from '../../components/ui/OfflineNotice';
 import { SettingsModal } from '../trip/SettingsModal';
 import { EditTripModal } from '../trip/EditTripModal';
 import { InviteModal } from '../trip/InviteModal';
@@ -18,6 +19,7 @@ import { PlacePool } from './PlacePool';
 import { AddStopModal, AssignStopModal, DeleteStopDialog, DemoStopNotice, EditStopModal } from './StopModals';
 import { ExpensesPage } from '../expenses/ExpensesPage';
 import { useExpenses } from '../expenses/ExpenseContext';
+import { useExpenseQueue } from '../expenses/ExpenseQueueContext';
 import { PackingPage } from '../packing/PackingPage';
 import { usePacking } from '../packing/PackingContext';
 import { AddExpenseCategoryModal, AddExpenseModal, EditExpenseModal, DeleteExpenseDialog } from '../expenses/ExpenseModals';
@@ -35,9 +37,12 @@ type Modal = { kind: 'settings' | 'invite' | 'members' | 'add' | 'demo' }
   | { kind: 'delete-settlement'; trip: Trip; settlement: SettlementTransfer } | null;
 
 export function HomePage() {
-  const { user, trip, isDemo, loading, syncing, error, syncError, refresh, applyTrip } = useTrip();
+  const { user, trip, isDemo, loading, syncing, error, syncError, offline, lastSyncedAt, refresh, applyTrip } = useTrip();
   const expenses = useExpenses();
+  const queue = useExpenseQueue();
   const packing = usePacking();
+  const pending = isDemo ? [] : queue.items.filter((item) => item.tripId === trip?.id);
+  const readingOffline = !queue.online || offline || expenses.offline;
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [selectedDay, setSelectedDay] = useState(1);
@@ -84,10 +89,17 @@ export function HomePage() {
   useEffect(() => { setModal(null); setNotice(null); }, [trip?.id, user?.id]);
 
   return <>
-    <TopBar members={isDemo ? undefined : trip?.members} loading={loading} syncing={syncing || expenses.refreshing || packing.refreshing} saving={reordering || packing.busy} error={Boolean(error || syncError || expenses.error || packing.error)} onRefresh={() => { void refreshAll(); }} onSettings={() => setModal({ kind: 'settings' })} onMembers={() => setModal({ kind: 'members' })} />
+    <TopBar members={isDemo ? undefined : trip?.members} loading={loading}
+      syncing={syncing || expenses.refreshing || packing.refreshing || (!isDemo && queue.syncing)}
+      saving={reordering || packing.busy || (!isDemo && queue.saving)} offline={readingOffline}
+      pending={pending.filter((item) => item.status !== 'failed').length} failed={pending.some((item) => item.status === 'failed')}
+      error={Boolean(error || syncError || expenses.error || packing.error)} onRefresh={() => { void refreshAll(); }}
+      onSettings={() => setModal({ kind: 'settings' })} onMembers={() => setModal({ kind: 'members' })} />
     {!trip && loading ? <Loading /> : error ? <main className="space-y-4 px-5 py-10"><h1 className="font-serif text-[32px] font-bold leading-tight">Hành trình chờ bạn.</h1><ErrorNotice>{error}</ErrorNotice><Button className="w-full" onClick={() => { void refresh(); }}><RefreshCw className="size-4" aria-hidden="true" />Thử lại</Button><Button tone="secondary" className="w-full" onClick={() => navigate('/onboarding?template=0')}>Tạo chuyến đi mới</Button></main> : trip && <main className={tab === 'map'
       ? 'flex h-[calc(100dvh-142px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col'
       : 'pb-[calc(176px+env(safe-area-inset-bottom))]'}>
+      {readingOffline && <div className="mx-5 mt-4"><OfflineNotice savedAt={lastSyncedAt} demo={isDemo} /></div>}
+      {!isDemo && queue.message && <p role="status" className="mx-5 mt-4 rounded-card bg-accent-soft p-3 text-sm leading-6 text-accent">{queue.message}</p>}
       {syncError && <div className="mx-5 mt-4"><ErrorNotice><p>Chưa thể đồng bộ dữ liệu mới: {syncError}</p><p className="mt-1">Dữ liệu đã tải vẫn được giữ trên màn hình. Bấm Làm mới dữ liệu để thử lại.</p></ErrorNotice></div>}
       {notice?.tripId === trip.id && <div className="mx-5 mt-4 rounded-card border border-state-success/20 bg-accent-soft p-3 text-sm leading-6 text-accent"><div className="flex items-start gap-2"><Check className="mt-1 size-4 shrink-0" aria-hidden="true" /><p role="status" className="min-w-0 flex-1">{notice.message}</p><button type="button" className="icon-button -mr-2 -mt-2 shrink-0" aria-label="Ẩn thông báo" onClick={() => setNotice(null)}><X className="size-4" aria-hidden="true" /></button></div>{notice.moved > 0 && <Button tone="quiet" className="mt-2 w-full text-accent" onClick={() => { navigate({ search: '?tab=itinerary' }); setSelectedDay(0); }}>Xem Kho lưu tạm</Button>}</div>}
       {tab === 'itinerary' ? <>

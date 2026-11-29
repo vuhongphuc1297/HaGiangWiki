@@ -3,7 +3,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { bigintJsonReplacer } from './utils/bigint.js';
-import { attachAuth } from './middlewares/auth.middleware.js';
+import { attachAuth, requireExpectedUser } from './middlewares/auth.middleware.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { tripRouter } from './modules/trip/trip.routes.js';
@@ -34,7 +34,7 @@ app.use('/api', (_req, res, next) => {
 app.get(`/api/trips/${DEMO_TRIP_ID}`, async (_req, res) => {
   res.json(await getDemoTrip());
 });
-app.use(attachAuth);
+app.use(attachAuth, requireExpectedUser);
 app.use('/api/auth', authRouter);
 app.use('/api/trips', tripRouter);
 app.use('/api/invites', inviteRouter);

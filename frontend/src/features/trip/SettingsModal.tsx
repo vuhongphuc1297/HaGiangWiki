@@ -5,11 +5,11 @@ import { Sheet } from '../../components/ui/Sheet';
 import { Button } from '../../components/ui/Button';
 import { ErrorNotice } from '../../components/ui/Feedback';
 import { useTrip } from '../../context/TripContext';
-import { api, errorMessage } from '../../services/api';
+import { errorMessage } from '../../services/api';
 import { dateRange, money, vehicleNames } from '../../utils/format';
 
 export function SettingsModal({ onClose, onInvite, onEditTrip }: { onClose: () => void; onInvite?: () => void; onEditTrip?: () => void }) {
-  const { user, trip, trips, isDemo, refresh, deleteTrip } = useTrip();
+  const { user, trip, trips, isDemo, refresh, deleteTrip, logout: endSession } = useTrip();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +21,7 @@ export function SettingsModal({ onClose, onInvite, onEditTrip }: { onClose: () =
   const owner = !isDemo && trip?.members.some((member) => member.userId === user?.id && member.status === 'ACTIVE' && member.role === 'OWNER');
   async function logout() {
     setBusy(true);
-    try { await api('/auth/logout', { method: 'POST' }); await refresh(); onClose(); }
+    try { await endSession?.(); onClose(); }
     catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }

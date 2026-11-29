@@ -24,7 +24,7 @@ type LedgerPayload = {
     settlement: { debtorMemberId: string | null; creditorMemberId: string | null; netAmount: string; isSettled: boolean };
   };
 };
-type ApiOptions = { method?: string; cookie?: string; key?: string; body?: unknown };
+type ApiOptions = { method?: string; cookie?: string; key?: string; body?: unknown; expectedUser?: string };
 const conflictMessage = 'Khoản chi vừa được thay đổi trên thiết bị khác. Vui lòng tải lại trước khi sửa tiếp.';
 
 test('pure BigInt allocation conserves every dong for all split types and payer directions', () => {
@@ -91,6 +91,7 @@ test('Expense and settlement HTTP/PostgreSQL integration', { timeout: 120_000 },
     const headers = new Headers();
     if (options.cookie) headers.set('Cookie', options.cookie);
     if (options.key) headers.set('Idempotency-Key', options.key);
+    if (options.expectedUser) headers.set('X-Expected-User-Id', options.expectedUser);
     if (options.body !== undefined) headers.set('Content-Type', 'application/json');
     const response = await fetch(`${baseUrl}${path}`, {
       method: options.method ?? 'GET', headers,
@@ -427,6 +428,32 @@ test('Expense and settlement HTTP/PostgreSQL integration', { timeout: 120_000 },
     // Trip-scoped keys can be used independently in another trip.
     const other = await newTrip('key-scope');
     assert.equal((await api(expensesUrl(other.id), { method: 'POST', cookie: owner.cookie, key, body: { ...body, payerMemberId: other.a } })).response.status, 201);
+  });
+
+  await t.test('offline replay is bound to its account and survives the usual 24-hour replay window', async () => {
+    const trip = await newTrip('offline-replay');
+    const key = randomUUID();
+    const body = { title: 'Mất phản hồi', payerMemberId: trip.a, amount: '120000' };
+    const write = { method: 'POST', key, body, expectedUser: owner.id };
+    const wrongAccount = await api(expensesUrl(trip.id), { ...write, cookie: companion.cookie });
+    assert.equal(wrongAccount.response.status, 401);
+    assert.equal(await prisma.expense.count({ where: { tripId: trip.id } }), 0);
+
+    const original = await api<ExpensePayload>(expensesUrl(trip.id), { ...write, cookie: owner.cookie });
+    assert.equal(original.response.status, 201);
+    assert.equal(original.response.headers.get('X-Cache'), 'MISS');
+    await prisma.idempotencyRecord.update({
+      where: { tripId_key: { tripId: trip.id, key } }, data: { expiresAt: new Date(0) },
+    });
+    const otherWrite = await api(settlementsUrl(trip.id), {
+      method: 'POST', cookie: owner.cookie, key, body: { fromMemberId: trip.a, toMemberId: trip.b, amount: 1 },
+    });
+    assert.equal(otherWrite.response.status, 409);
+    const replay = await api(expensesUrl(trip.id), { ...write, cookie: owner.cookie });
+    assert.equal(replay.response.status, 201);
+    assert.equal(replay.response.headers.get('X-Cache'), 'HIT');
+    assert.deepEqual(replay.body, original.body);
+    assert.equal(await prisma.expense.count({ where: { tripId: trip.id, idempotencyKey: key } }), 1);
   });
 
   await t.test('settlement retries commit once and soft deletion supports exact cached replay', async () => {

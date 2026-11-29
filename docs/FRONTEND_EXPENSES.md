@@ -22,11 +22,18 @@ Số tiền đi qua JSON dưới dạng chuỗi thập phân. Định dạng VND
 
 Sổ tải khi ứng dụng nhận chuyến/phiên hợp lệ và mỗi lần vào tab Chi tiêu, để nhận cả khoản mới được thêm khi đang xem tab khác. Sau khi ghi thành công, tải lại sổ và thông tin chuyến. Nút **Làm mới dữ liệu** trên TopBar cập nhật cả hai; cơ chế quay lại ứng dụng sau ít nhất 30 giây cũng kích hoạt cùng luồng. Không có tự động polling hoặc đồng bộ realtime. Đồng bộ nền không thay thế bản nháp đang mở; response cũ không ghi đè sổ mới hoặc dữ liệu của chuyến/phiên khác.
 
-Lỗi mạng/server khi tải lại giữ snapshot đã có và hiện nút thử lại; lỗi truy cập 401/403/404 xóa dữ liệu tài chính khỏi màn hình. Đây là dữ liệu trong bộ nhớ khi trang còn mở, không phải cache ngoại tuyến bền vững.
+Tải sổ thành công ghi snapshot cùng `savedAt` vào IndexedDB theo tài khoản và chuyến đi. Khi mất mạng hoặc timeout, tab Chi tiêu đọc bản lưu và hiện thời điểm lưu. Lỗi tải 401/403/404 xóa snapshot tương ứng và báo lỗi truy cập.
 
 Mỗi thao tác ghi gửi UUIDv4 `Idempotency-Key`; retry cùng đường dẫn, phương thức và nội dung trong form dùng lại key. Trong khi gửi, khóa thao tác lặp và đóng modal. Lưu đã thành công nhưng tải lại lỗi không được báo thành thất bại ghi để tránh khuyến khích gửi thêm khoản mới.
 
 Sửa/xóa khoản chi gửi version của snapshot lúc mở. Nếu người kia đã sửa trước, HTTP 409 giữ bản nháp và hiện cảnh báo, khóa gửi tiếp. Chọn **Làm mới dữ liệu** sẽ đóng form và tải bản hiện hành; mở lại khoản chi để sửa tiếp. Lỗi nhập liệu nằm cạnh trường, focus trường đầu tiên chưa hợp lệ; sửa trường sẽ xóa lỗi tương ứng.
+
+## Khoản chi mới khi ngoại tuyến
+
+- Nếu thiết bị mất mạng hoặc POST bị rớt kết nối/timeout, form ghi payload và khóa của lần gửi vào IndexedDB. Sau khi IndexedDB xác nhận ghi, form đóng và ứng dụng báo **Đã lưu tạm vào hàng đợi · Sẽ tự đồng bộ khi có mạng**. Nếu ghi cục bộ thất bại, form giữ bản nháp để thử lại.
+- Khối **Khoản chi chờ xử lý** hiện trạng thái **Chưa đồng bộ**, **Đang đồng bộ…** hoặc **Cần kiểm tra**. Các tổng số và công nợ dùng sổ đã xác nhận. Với chuyến đã mất quyền, hàng đợi của tài khoản vẫn có thể xem trong phiên hiện tại từ trang đầu.
+- Hàng đợi gửi tuần tự theo thời điểm tạo khi mạng trở lại, khi quay lại app hoặc bấm **Đồng bộ ngay**. Khóa dùng chung giữa các tab ngăn xử lý đồng thời. Backend đối chiếu tài khoản dự kiến với cookie và giữ kết quả replay của POST tạo khoản chi theo vòng đời chuyến đi, kể cả sau mốc 24 giờ. Khi nhận kết quả thành công hoặc `X-Cache: HIT`, client xóa mục chờ và tải lại sổ.
+- Lỗi mạng hoặc 5xx đưa mục về **Chưa đồng bộ** để thử ở lần kết nối sau. 401, 403, 404 và các lỗi yêu cầu khác chuyển sang **Cần kiểm tra** kèm lý do. Người dùng có thể xóa mục lỗi hoặc chủ động thử lại khi còn quyền. Khi hết phiên, chỉ tài khoản cũ được xác minh lại mới có thể tiếp tục xử lý sau khi đóng app.
 
 ## Kiểm chứng
 
@@ -54,6 +61,7 @@ npm run test:auth
 npm run test:stops
 npm run test:sync
 npm run test:expense-ui
+npm run test:offline
 ```
 
 Bốn bộ hồi quy hiện có đạt 81/81 kiểm tra (expenses 17, auth 30, stops 25, sync 9); typecheck và build toàn dự án thành công. `test:expense-ui` đạt 3/3 kiểm tra helper nhập/định dạng/giới hạn tiền, không cần database; kiểm tra luồng người dùng ở trên được thực hiện trên giao diện thật. Chuyến và hai tài khoản riêng của lượt nghiệm thu này đã được đối chiếu rồi dọn bằng đúng ID; dữ liệu seed và các chuyến khác được giữ nguyên.

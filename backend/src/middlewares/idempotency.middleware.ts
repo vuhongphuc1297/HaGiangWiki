@@ -54,7 +54,11 @@ function captureJson(req: Request, res: Response, next: NextFunction): Promise<C
   });
 }
 
-export const idempotency: RequestHandler = async (req, res, next) => {
+export const idempotency: RequestHandler = (req, res, next) => replayOrExecute(req, res, next, false);
+// Expense keys also remain unique on the ledger after the usual replay window.
+export const expenseIdempotency: RequestHandler = (req, res, next) => replayOrExecute(req, res, next, true);
+
+async function replayOrExecute(req: Request, res: Response, next: NextFunction, retainReplay: boolean) {
   const header = req.get('Idempotency-Key');
   if (header === undefined) {
     next();
@@ -80,7 +84,12 @@ export const idempotency: RequestHandler = async (req, res, next) => {
         ? await tx.idempotencyRecord.findFirst({ where: { userId, key: storedKey }, orderBy: { createdAt: 'desc' } })
         : await tx.idempotencyRecord.findUnique({ where: { tripId_key: { tripId: tripId!, key: storedKey } } });
       const now = new Date();
-      if (existing && existing.expiresAt > now) {
+      // An expired expense receipt still belongs to its original POST, even
+      // when another endpoint tries to use the same trip-scoped key.
+      const protectedExpense = existing && !retainReplay && existing.expiresAt <= now && tripId
+        ? await tx.expense.findUnique({ where: { tripId_idempotencyKey: { tripId, idempotencyKey: key } }, select: { id: true } })
+        : null;
+      if (existing && (retainReplay || protectedExpense || existing.expiresAt > now)) {
         if (existing.userId !== userId || existing.requestHash !== requestHash) {
           throw new HttpError(409, 'Idempotency-Key đã được sử dụng cho một yêu cầu khác.');
         }
@@ -120,4 +129,4 @@ export const idempotency: RequestHandler = async (req, res, next) => {
       sendError(error, req, res, next);
     }
   }
-};
+}

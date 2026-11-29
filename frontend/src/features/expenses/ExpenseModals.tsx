@@ -6,9 +6,10 @@ import { Button } from '../../components/ui/Button';
 import { ApiError } from '../../services/api';
 import type { Expense, ExpenseSplitType, Stop, Trip } from '../../types/api';
 import { initial, money } from '../../utils/format';
-import { amountInput, expenseCategoryKey, formattedAmount, positiveAmount } from './expense.form';
+import { amountInput, expenseCategoryKey, formattedAmount, groupExpenses, positiveAmount } from './expense.form';
 import { ExpenseRequestFailure, ExpenseSpinner, useLedgerMutation } from './ExpenseFormShared';
 import { useExpenses } from './ExpenseContext';
+import { useExpenseQueue } from './ExpenseQueueContext';
 
 type SavedProps = { trip: Trip; onSaved: () => Promise<void>; onClose: () => void };
 type ExistingProps = SavedProps & { expense: Expense; onReload: () => Promise<void> };
@@ -33,7 +34,10 @@ function ExpenseEditor({ trip, currentUserId, initialStop, expense, onSaved, onC
 }) {
   const id = useId();
   const { data } = useExpenses();
-  const categories = data?.categories ?? [];
+  // Older offline snapshots contain category names only on their expenses.
+  const categories = data?.categories ?? (data
+    ? groupExpenses(data, data.expenses.filter((item) => !item.deletedAt)).filter(([key]) => key !== '').map(([, group]) => group.name)
+    : []);
   const active = trip.members.filter((member) => member.status === 'ACTIVE');
   const [draft, setDraft] = useState<Draft>(() => ({
     title: expense?.title ?? (initialStop ? `Chi tiêu tại ${initialStop.name}`.slice(0, 160) : ''),
@@ -45,6 +49,7 @@ function ExpenseEditor({ trip, currentUserId, initialStop, expense, onSaved, onC
   const [errors, setErrors] = useState<FieldErrors>({});
   const [reloading, setReloading] = useState(false);
   const mutation = useLedgerMutation(onSaved, onClose);
+  const queue = useExpenseQueue();
   const pending = mutation.busy || reloading;
   const payer = trip.members.find((member) => member.id === draft.payerMemberId);
   // Historical members still share EQUAL expenses in the backend ledger after revocation.
@@ -84,7 +89,8 @@ function ExpenseEditor({ trip, currentUserId, initialStop, expense, onSaved, onC
       ...(expense && draft.stopId === expense.stopId ? {} : { stopId: draft.stopId || null }),
       ...(expense ? { version: expense.version } : {}),
     };
-    const result = await mutation.run(`/trips/${encodeURIComponent(trip.id)}/expenses${expense ? `/${encodeURIComponent(expense.id)}` : ''}`, expense ? 'PATCH' : 'POST', body);
+    const result = await mutation.run(`/trips/${encodeURIComponent(trip.id)}/expenses${expense ? `/${encodeURIComponent(expense.id)}` : ''}`,
+      expense ? 'PATCH' : 'POST', body, expense ? undefined : (key) => queue.add(trip.id, body, key));
     if (!result.ok && result.error instanceof ApiError) {
       const serverFields: FieldErrors = {};
       for (const issue of result.error.details) if (issue.field in draft) serverFields[issue.field as keyof Draft] = issue.message;

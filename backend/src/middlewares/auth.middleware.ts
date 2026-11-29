@@ -41,3 +41,12 @@ export const requireAuth: RequestHandler = (req, res, next) => {
   }
   next();
 };
+
+export const requireExpectedUser: RequestHandler = (req, res, next) => {
+  const expected = req.get('X-Expected-User-Id');
+  if (expected !== undefined && expected !== req.user?.id) {
+    res.status(401).json({ error: 'Phiên của tài khoản này đã thay đổi hoặc hết hạn. Vui lòng đăng nhập lại.' });
+    return;
+  }
+  next();
+};

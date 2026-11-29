@@ -7,6 +7,9 @@ import type { Expense, ExpenseSummary, SettlementTransfer, Trip, TripMember } fr
 import { initial, money } from '../../utils/format';
 import { useExpenses } from './ExpenseContext';
 import { groupExpenses } from './expense.form';
+import { OfflineNotice } from '../../components/ui/OfflineNotice';
+import { PendingExpenses } from './PendingExpenses';
+import { useExpenseQueue } from './ExpenseQueueContext';
 
 type Props = {
   trip: Trip; isDemo: boolean;
@@ -32,7 +35,8 @@ function entryDate(value: string, timezone: string) {
 }
 
 export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onAddCategory, onEdit, onDelete, onSettlement, onDeleteSettlement }: Props) {
-  const { data, loading, refreshing, error, refresh } = useExpenses();
+  const { data, loading, refreshing, error, offline, savedAt, refresh } = useExpenses();
+  const { online } = useExpenseQueue();
   // Entering the ledger must include expenses added while this user viewed another tab.
   useEffect(() => { void refresh(); }, [refresh]);
   const expenses = data ? [...data.expenses].filter((expense) => !expense.deletedAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)) : [];
@@ -52,6 +56,8 @@ export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onAddCategory, onE
       <p className="mt-3 text-sm leading-7 text-text-muted">Tạo chuyến đi riêng để ghi tiền ăn, tiền phòng và những khoản chi dọc đường. Công nợ sẽ được tính tự động sau mỗi lần ghi.</p>
       <p className="mt-4 rounded-btn bg-accent-soft p-3 text-xs leading-6 text-accent">Bạn đang xem lịch trình mẫu. Bấm Thêm khoản chi để bắt đầu chuyến đi của mình.</p>
     </div> : <>
+      <PendingExpenses tripId={trip.id} />
+      {(offline || !online) && data && <div className="mb-4"><OfflineNotice savedAt={savedAt} ledger /></div>}
       {error && <div className="mb-5"><ErrorNotice>
         <p>{data ? `Chưa thể cập nhật sổ chi tiêu: ${error}` : error}</p>
         {data && <p className="mt-1">Các khoản đã tải vẫn được giữ trên màn hình.</p>}
@@ -133,7 +139,7 @@ export function ExpensesPage({ trip, isDemo, onCreate, onAdd, onAddCategory, onE
     </>}
 
     <div className="fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[420px] border-t border-border-main bg-bg-page px-5 py-3">
-      <Button className="w-full text-base" disabled={!isDemo && (!data || loading)} onClick={isDemo ? onCreate : onAdd}><Plus className="size-5" aria-hidden="true" />Thêm khoản chi</Button>
+      <Button className="w-full text-base" disabled={!isDemo && online && !offline && (!data || loading)} onClick={isDemo ? onCreate : onAdd}><Plus className="size-5" aria-hidden="true" />Thêm khoản chi</Button>
     </div>
   </section>;
 }

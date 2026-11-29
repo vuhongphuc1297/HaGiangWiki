@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, LoaderCircle, MapPin, MapPinOff, Pencil, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { ErrorNotice } from '../../components/ui/Feedback';
-import { api, errorMessage } from '../../services/api';
+import { api, errorMessage, isOffline, needsConnection } from '../../services/api';
 import type { RouteLeg, Stop, Trip } from '../../types/api';
 import { money, shortDate } from '../../utils/format';
 import { LegEstimate } from '../external/LegEstimate';
@@ -36,6 +36,7 @@ export function Timeline({ trip, day, isDemo, disabled, onEdit, onDelete, onDemo
     const neighbor = stops[nextIndex];
     if (!stop || !neighbor) return;
     if (isDemo) { onDemo(); return; }
+    if (isOffline()) { setAnnouncement(''); setError(needsConnection); return; }
     const reordered = [...stops];
     reordered[index] = neighbor;
     reordered[nextIndex] = stop;

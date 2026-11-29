@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { RequestHandler } from 'express';
-import { idempotency } from '../../middlewares/idempotency.middleware.js';
+import { expenseIdempotency, idempotency } from '../../middlewares/idempotency.middleware.js';
 import { validateBody } from '../../middlewares/validate.middleware.js';
 import { HttpError } from '../../utils/httpError.js';
 import * as controller from './expense.controller.js';
@@ -26,7 +26,7 @@ const validateDeleteVersion: RequestHandler = (req, _res, next) => {
 
 export const expenseRouter = Router({ mergeParams: true });
 expenseRouter.get('/', controller.list);
-expenseRouter.post('/', validateBody(createExpenseSchema), validateKey(true), idempotency, controller.create);
+expenseRouter.post('/', validateBody(createExpenseSchema), validateKey(true), expenseIdempotency, controller.create);
 expenseRouter.post('/categories', validateBody(createExpenseCategorySchema), validateKey(), idempotency, controller.createCategory);
 expenseRouter.patch('/:expenseId', validateBody(updateExpenseSchema), validateKey(), idempotency, controller.update);
 expenseRouter.delete('/:expenseId', validateDeleteVersion, validateKey(), idempotency, controller.remove);
