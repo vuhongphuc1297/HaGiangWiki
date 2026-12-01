@@ -82,10 +82,11 @@ test('external APIs over HTTP and PostgreSQL', { timeout: 120_000 }, async (t) =
     }
   });
 
-  async function api<T = Record<string, unknown>>(path: string, cookie?: string, body?: object) {
+  async function api<T = Record<string, unknown>>(path: string, cookie?: string, body?: object, key?: string) {
     const headers = new Headers();
     if (cookie) headers.set('Cookie', cookie);
     if (body) headers.set('Content-Type', 'application/json');
+    if (key) headers.set('Idempotency-Key', key);
     const response = await fetch(base + path, {
       method: body ? 'POST' : 'GET',
       headers,
@@ -278,10 +279,12 @@ test('external APIs over HTTP and PostgreSQL', { timeout: 120_000 }, async (t) =
     }
   });
 
-  await t.test('the 5-second OSRM deadline covers the response body and leaves itinerary and expenses available', async () => {
+  await t.test('weather and routing outages still allow itinerary and expense writes', async () => {
     let onStart: (signal: AbortSignal) => void;
     const started = new Promise<AbortSignal>((resolve) => { onStart = resolve; });
     const original = respondRoute;
+    const originalWeather = respondWeather;
+    respondWeather = () => new Response(null, { status: 502 });
     respondRoute = (_url, signal) => {
       assert.ok(signal);
       onStart(signal);
@@ -295,17 +298,27 @@ test('external APIs over HTTP and PostgreSQL', { timeout: 120_000 }, async (t) =
     try {
       const pending = api(external + '/route?fromLat=0&fromLng=0&toLat=0&toLng=2', owner.cookie);
       const signal = await started;
-      const core = await Promise.all([api(tripPath, owner.cookie), api(tripPath + '/expenses', owner.cookie)]);
-      assert.deepEqual(core.map(({ response }) => response.status), [200, 200]);
       assert.equal(signal.aborted, false);
+      const unavailable = await api(external + '/weather?lat=22.7&lng=104.7', owner.cookie);
+      assert.equal(unavailable.response.status, 503);
+      const stop = await api<{ id: string }>(tripPath + '/stops', owner.cookie, { name: 'Điểm dừng khi dịch vụ ngoài lỗi', day: 3 });
+      assert.equal(stop.response.status, 201, JSON.stringify(stop.body));
+      const expense = await api<{ id: string; amount: string }>(tripPath + '/expenses', member.cookie, {
+        title: 'Chi phí khi dịch vụ ngoài lỗi', stopId: stop.body.id, payerMemberId: memberRow.id, amount: 45_001,
+      }, randomUUID());
+      assert.equal(expense.response.status, 201, JSON.stringify(expense.body));
+      assert.equal(expense.body.amount, '45001');
 
       const timedOut = await pending;
       assert.equal(signal.aborted, true);
       assert.equal(signal.reason.name, 'TimeoutError');
       assert.equal(timedOut.response.status, 200);
       assert.equal(timedOut.body.isFallback, true);
+      assert.equal(await prisma.stop.count({ where: { id: stop.body.id, tripId } }), 1);
+      assert.equal(await prisma.expense.count({ where: { id: expense.body.id, tripId, amount: 45_001n } }), 1);
     } finally {
       respondRoute = original;
+      respondWeather = originalWeather;
     }
   });
 

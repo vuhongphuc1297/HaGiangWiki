@@ -139,6 +139,7 @@ test('HaGiangWiki auth, authorization, invitations and idempotency end-to-end', 
   let userA: UserPayload;
   let userB: UserPayload;
   let mainTrip: TripPayload;
+  let spareInvite: InvitePayload;
   let inputMain: Record<string, unknown>;
   let mainInvite: InvitePayload;
   let joinedB: JoinPayload;
@@ -254,6 +255,7 @@ test('HaGiangWiki auth, authorization, invitations and idempotency end-to-end', 
 
   await t.test('OWNER issues a hashed six-character invite and either case previews the 48-hour invitation', async () => {
     mainInvite = await invite(cookieA, mainTrip.id);
+    spareInvite = await invite(cookieA, mainTrip.id);
     assert.match(mainInvite.inviteCode, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/);
     assert.equal(mainInvite.inviteToken, mainInvite.inviteCode);
     assert.equal(new URL(mainInvite.inviteUrl).pathname, `/join/${mainInvite.inviteCode}`);
@@ -453,8 +455,10 @@ test('HaGiangWiki auth, authorization, invitations and idempotency end-to-end', 
     const me = await api<MePayload>('/api/auth/me', { cookie: cookieB });
     assert.ok(!me.body.trips.some((trip) => trip.id === mainTrip.id));
     assert.ok(me.body.trips.some((trip) => trip.id === sharedWithExistingB.id));
-    const fresh = await invite(cookieA, mainTrip.id);
-    assert.equal((await api(`/api/invites/${fresh.inviteToken}/join`, { method: 'POST', cookie: cookieB, body: { displayName: `${prefix}-B` } })).response.status, 403);
+    const join = { method: 'POST', body: { displayName: `${prefix}-denied` } };
+    assert.equal((await api(`/api/invites/${spareInvite.inviteToken}/join`, { ...join, cookie: cookieB })).response.status, 403);
+    assert.equal((await api(`/api/invites/${spareInvite.inviteToken}/join`, join)).response.status, 409);
+    assert.equal((await api(`/api/trips/${mainTrip.id}/invites`, { method: 'POST', cookie: cookieA })).response.status, 409);
     assert.equal((await api(`/_checks/trips/${mainTrip.id}/write`, { method: 'POST', cookie: cookieB, key: 'shared-write', body: {} })).response.status, 403);
     assert.equal((await prisma.tripMember.findUniqueOrThrow({ where: { id: joinedB.memberId } })).status, 'REVOKED');
   });

@@ -35,7 +35,10 @@ async function main() {
     SELECT tablename FROM pg_tables WHERE schemaname = current_schema()
       AND tablename <> '_prisma_migrations' ORDER BY tablename
   `;
-  const expectedTables = ['User', 'Session', 'Trip', 'TripMember', 'TripInvite', 'Stop', 'Expense', 'SettlementTransfer', 'PackingItem', 'IdempotencyRecord'].sort();
+  const expectedTables = [
+    'User', 'Session', 'Trip', 'TripMember', 'TripInvite', 'Stop',
+    'Expense', 'ExpenseCategory', 'SettlementTransfer', 'PackingItem', 'PackingCategory', 'IdempotencyRecord',
+  ].sort();
   assert.deepEqual(tableNames.map((row) => row.tablename).sort(), expectedTables);
 
   const trip = await prisma.trip.findUniqueOrThrow({ where: { id: tripId }, include: {

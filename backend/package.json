@@ -17,7 +17,8 @@
     "test:stops": "tsx --test src/tests/stop-flow.test.ts",
     "test:expenses": "tsx --test src/tests/expense-flow.test.ts",
     "test:packing": "tsx --test src/tests/packing-flow.test.ts",
-    "test:external": "tsx --test src/tests/external-flow.test.ts"
+    "test:external": "tsx --test src/tests/external-flow.test.ts",
+    "test:backup": "tsx --test src/tests/backup-flow.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
