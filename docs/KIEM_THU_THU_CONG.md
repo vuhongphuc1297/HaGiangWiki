@@ -12,12 +12,11 @@ Bạn là người trực tiếp dùng app và đánh giá kết quả. Không c
 
 ## App hiện giúp làm gì?
 
-HaGiangWiki giúp hai người chuẩn bị lịch trình đi Hà Giang: tạo chuyến đi, gom địa điểm, xếp địa điểm vào từng ngày và mời người đồng hành cùng chỉnh sửa.
+HaGiangWiki giúp hai người chuẩn bị lịch trình đi Hà Giang, xem tuyến đường và thời tiết, ghi chi tiêu, quyết toán và quản lý hành trang cá nhân.
 
 - **Kho tạm:** nơi lưu địa điểm bạn muốn ghé nhưng chưa quyết định ngày đi.
 - **Ngày 1, Ngày 2…:** lịch trình đã xếp cho từng ngày.
-- Bản đồ, Chi tiêu và Hành lý hiện là màn hình chờ. Các chức năng này chưa nằm trong bài test đầu tiên.
-- Sau khi người đồng hành sửa, cần tải lại trang để thấy dữ liệu mới; hiện chưa tự cập nhật giữa hai thiết bị.
+- Bấm **Làm mới dữ liệu** sau khi người đồng hành sửa để kiểm tra thay đổi giữa hai thiết bị.
 
 ## Bài 01 — Từ ý tưởng đến lịch trình
 
@@ -65,3 +64,30 @@ Chỉ nhận bài kế tiếp khi đã xử lý kết quả bài đang làm:
 3. Mời người đồng hành, cùng chỉnh sửa và mở lại lời mời đã dùng.
 
 Mỗi bài sẽ được hướng dẫn riêng theo phiên bản app lúc bàn giao.
+
+## Bài M3 — Nghiệm thu MVP trên hai điện thoại
+
+**Trạng thái:** Chờ chủ dự án chạy trên hai điện thoại thật. Dự kiến 30–45 phút.
+
+**Chuẩn bị.** Dùng Android Chrome làm máy A và iPhone Safari làm máy B nếu có. Dùng tab thường để kiểm tra ứng dụng còn dữ liệu khi mở lại. Hai máy phải tạo hai phiên riêng. Ghi lại tên phiên bản hoặc SHA đang thử, địa chỉ môi trường, hệ điều hành và phiên bản trình duyệt.
+
+Mở cùng một địa chỉ HTTPS trên cả hai máy. Trước khi merge, dùng bản build của nhánh tính năng với API cùng phiên bản và database QA riêng. Nếu chạy cục bộ, dừng tiến trình dev, chạy `npm run build`, rồi mở API bằng `npm run start --workspace backend` và frontend bằng `npm run preview --workspace frontend -- --port 5173 --strictPort` trong hai cửa sổ riêng. Dùng reverse proxy HTTPS cho frontend từ mạng hai điện thoại truy cập được, với chứng chỉ được cả hai máy tin cậy. Proxy chuyển tiếp tới `localhost:5173` với host của upstream. Vite Preview dùng proxy `/api` từ cấu hình Vite. Đặt `CLIENT_URL` theo địa chỉ HTTPS dùng trên điện thoại. Nếu dùng Pages preview, kiểm tra đích API theo [hướng dẫn môi trường thử](QUY_TRINH_DU_AN.md#kiểm-tra-sau-deploy-và-rollback). [Vite Preview Options](https://vite.dev/config/preview-options#preview-proxy).
+
+Đặt tên chuyến theo mẫu `QA M3 - <ngày, giờ>`. Dùng tên và số tiền thử. Giữ tệp JSON trên thiết bị thử vì tệp chứa lịch trình, chi tiêu và hành lý cá nhân.
+
+Tọa độ tham chiếu cho bước 3 theo thứ tự vĩ độ, kinh độ là Cổng trời Quản Bạ `23.04932, 104.99302` và Cột cờ Lũng Cú `23.36346, 105.31633`. [Bản đồ Cổng trời Quản Bạ](https://mapcarta.com/N5724377221), [Bản đồ Cột cờ Lũng Cú](https://mapcarta.com/W504649258).
+
+| Bước | Bạn làm | Kết quả mong đợi |
+| --- | --- | --- |
+| 1. Trang chủ và tạo chuyến | A mở `/`, chọn **Tạo chuyến đi mới**, nhập tên A và tên chuyến. Chọn ngày khởi hành hôm nay, 3 ngày, để trống tùy chọn dùng mẫu rồi tạo. | A vào `/trip`, thấy chuyến mới và là chủ chuyến. |
+| 2. Mời qua mã | A mở **Thành viên chuyến đi** từ cụm avatar → **Mời người đồng hành**. B mở `/`, nhập mã 6 ký tự vào ô **Tham gia chuyến đi**, nhập tên B rồi tham gia. A bấm **Làm mới dữ liệu**. B thử mở lại mã trong một tab. | Hai máy mở cùng chuyến và thấy hai thành viên. Mã đã dùng hết hiệu lực. |
+| 3. Kho tạm và xếp lịch | A thêm hai điểm vào **Kho tạm** theo tọa độ ở trên, kèm ghi chú để đối chiếu. B làm mới rồi xếp cả hai vào Ngày 1 và đổi thứ tự. A làm mới rồi mở lại trang. | Hai điểm đúng thứ tự ở Ngày 1, mỗi điểm xuất hiện một lần. Kho tạm trống. Ghi chú và tọa độ còn nguyên. |
+| 4. Bản đồ và thời tiết | A mở tab **Bản đồ**, chọn Ngày 1, chạm ghim. B mở lịch trình và xem thẻ thời tiết của ngày. | Ghim khớp tên điểm và thứ tự. API ngoài hoạt động thì hiện dự báo và thông tin tuyến cho các điểm có GPS. Nếu nguồn ngoài lỗi thì ghi lại thông báo và thử thêm một điểm ở Kho tạm cùng một khoản chi cá nhân riêng, sau đó xóa dữ liệu thử phụ để giữ các số ở bước 7. |
+| 5. Hành lý riêng | A thêm danh mục `Đồ mưa QA`, thêm `Áo mưa A` vào danh mục và đánh dấu đã chuẩn bị. B thêm `Đồ riêng B`. Mỗi máy mở lại tab **Hành lý**. | A thấy danh mục và món của A, B thấy món của B. Mỗi máy chỉ thấy hành lý của mình. |
+| 6. Mất mạng và mở lại | A để lịch và tab **Chi tiêu** tải xong khi có mạng. Sau đó bật chế độ máy bay, kiểm tra Wi-Fi và dữ liệu di động đều tắt. Đóng tab rồi mở lại `/trip`, đọc Ngày 1 và thêm khoản `Xăng QA` 100.000đ do A trả, kiểu **Chia đôi**. Đóng/mở lại lần nữa khi vẫn mất mạng. | Lịch đã lưu mở được, có chỉ báo ngoại tuyến. Khoản `Xăng QA` hiện trong hàng đợi sau khi mở lại. |
+| 7. Đồng bộ và quyết toán | A khôi phục mạng và chờ hàng đợi gửi xong. B bấm **Làm mới dữ liệu**. Hai máy kiểm tra **Quyết toán hai người**. A ghi nhận B chuyển trả 20.000đ. B làm mới. | `Xăng QA` chỉ ghi một lần. Tổng chi 100.000đ. B nợ A 50.000đ trước chuyển trả và 30.000đ sau chuyển trả, cả hai máy hiện cùng kết quả. |
+| 8. Thu hồi quyền | B mở form thêm điểm và để form đang mở. A mở **Thành viên chuyến đi**, chọn thu hồi quyền của B và xác nhận. B thử lưu form rồi làm mới dữ liệu. | B bị từ chối hoặc được đưa ra khỏi chuyến khi ứng dụng cập nhật quyền. A vẫn xem và sửa lịch, thấy một thành viên hoạt động và còn đầy đủ công nợ lịch sử. |
+| 9. Xuất và khôi phục | A mở **Cài đặt chuyến đi** → **Xuất bản sao lưu (.json)** và kiểm tra thư mục Tải về hoặc ứng dụng Tệp. Từ màn hình tạo chuyến, chọn **Khôi phục từ file sao lưu (.json)**, chọn tệp vừa tải rồi bấm **Khôi phục chuyến đi**. | Tệp chứa điểm dừng, khoản chi, chuyển trả và hành lý của A. Tìm `Đồ riêng B` trong tệp sẽ không có kết quả. App mở `/trip` của chuyến mới. Thứ tự điểm, tổng chi 100.000đ, nợ 30.000đ, danh mục và dấu tích hành lý giống bản gốc. Chuyến gốc vẫn xem được trong **Đổi chuyến đi**. |
+| 10. Tệp lỗi | A chọn một bản JSON thử bị hỏng, ví dụ một tệp `.json` chỉ có ký tự `{`, rồi thử khôi phục. | Có thông báo lỗi và không có chuyến mới trong danh sách. |
+
+Ghi từng bước là **OK**, **Lỗi** hoặc **Chưa thử**, kèm máy A/B, thao tác và điều hiện trên màn hình. Ghi thời gian mở trang lần đầu và lần mở lại nếu thấy chậm. Khi gửi ảnh, che mã mời và dữ liệu riêng. Dùng [quy trình kiểm tra sau deploy](QUY_TRINH_DU_AN.md#kiểm-tra-sau-deploy-và-rollback) để chạy lại bộ kiểm tra nhanh trên bản phát hành.

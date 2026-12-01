@@ -162,19 +162,17 @@ flowchart TD
 
 **Nghiệm thu:** mất mạng vẫn đọc được lịch đã tải và thêm khoản chi chờ gửi; mở lại ứng dụng không mất hàng đợi; có mạng lại thì mỗi khoản được ghi đúng một lần. Không báo Đã lưu khi server chưa xác nhận và không ghi đè xung đột âm thầm.
 
-### Tuần 6 — Kiểm thử thực tế và phát hành MVP
+### Tuần 6 — Hoàn thiện MVP, sao lưu và chuẩn bị phát hành
 
 **Công việc**
 
-- [ ] Chạy trọn luồng chuyến đi giả lập theo danh sách tại mục 7 trên hai điện thoại.
-- [ ] Kiểm tra giao diện trên điện thoại/máy tính, thao tác chạm, thông báo lỗi và thời gian tải.
-- [ ] Kiểm tra lại quyền truy cập, dữ liệu giữa các chuyến và tính chính xác của công nợ.
-- [ ] Bổ sung xuất/sao lưu dữ liệu và thử quy trình khôi phục hoặc nhập lại phù hợp định dạng đã chọn.
-- [ ] Hoàn thiện README chạy dự án, cấu hình môi trường mẫu và hướng dẫn sử dụng.
-- [ ] Kiểm tra giới hạn và hành vi của các dịch vụ đã chọn trước khi phát hành.
-- [ ] Triển khai bản phát hành, kiểm tra sau triển khai và ghi lại cách quay về phiên bản trước.
+- [x] Thêm xuất và khôi phục JSON phiên bản 1, bảo toàn tiền nguyên đồng và hành trang riêng của người xuất.
+- [x] Bổ sung kịch bản tự động cho quyền truy cập, thu hồi, cách ly dữ liệu, công nợ khi khôi phục và lỗi dịch vụ ngoài.
+- [x] Hoàn thiện README, cấu hình môi trường mẫu, bài nghiệm thu và hướng dẫn kiểm tra sau deploy, rollback.
+- [ ] Chạy [Bài M3 trên hai điện thoại thật](KIEM_THU_THU_CONG.md#bài-m3--nghiệm-thu-mvp-trên-hai-điện-thoại). Ghi kết quả chức năng, thao tác chạm, trạng thái lỗi và thời gian tải.
+- [ ] Xác nhận giới hạn dịch vụ ngoài và chạy bộ kiểm tra nhanh trên môi trường phát hành sau khi chủ dự án deploy.
 
-**Mốc M3:** hoàn thành chuyến đi giả lập từ tạo lịch đến quyết toán, bao gồm mất mạng và lỗi dịch vụ ngoài. Không còn lỗi nghiêm trọng về truy cập trái phép, mất dữ liệu, ghi trùng hoặc tính sai tiền.
+**Mốc M3:** hoàn thành chuyến đi giả lập từ tạo lịch đến quyết toán, thu hồi quyền và khôi phục, bao gồm mất mạng và lỗi dịch vụ ngoài. Chốt mốc sau khi hai điện thoại đạt các bước tại mục 7 và bộ kiểm tra sau deploy đạt. Lỗi truy cập trái phép, mất dữ liệu, ghi trùng hoặc tính sai tiền phải được xử lý trước phát hành.
 
 ## 6. Quy trình cho mỗi hạng mục
 
@@ -198,23 +196,56 @@ Một hạng mục chỉ hoàn thành khi dữ liệu được lưu đúng, quy�
 - [x] Kiểm tra khoản chi không thể gắn điểm dừng thuộc chuyến khác.
 - [x] Trên Chrome, ngắt mạng, đọc lịch đã tải, thêm khoản chi rồi đóng/mở lại ứng dụng.
 - [x] Kết nối lại và gửi lại yêu cầu; mỗi khoản chi chỉ xuất hiện một lần.
-- [ ] Dịch vụ thời tiết/định tuyến lỗi; người dùng vẫn lập lịch và ghi tiền được.
-- [ ] Thu hồi quyền của B; các yêu cầu ghi tiếp theo từ B bị từ chối.
-- [ ] Xuất/sao lưu dữ liệu và xác minh dữ liệu có thể đọc, khôi phục hoặc nhập lại theo thiết kế.
+- [x] `test:external` mô phỏng Open-Meteo lỗi và OSRM hết thời gian chờ. Tạo điểm dừng và ghi chi tiêu vẫn thành công.
+- [x] `test:backup` xác minh A thu hồi quyền của B và server từ chối yêu cầu ghi tiếp theo của B.
+- [x] `test:backup` xác minh dữ liệu hành lý riêng, trạng thái thành viên, tiền, tham chiếu và idempotency qua xuất và khôi phục.
+- [ ] Chạy trọn luồng trên hai điện thoại thật, gồm thao tác thu hồi quyền, tải bản sao lưu và chọn tệp để khôi phục. [Bài M3](KIEM_THU_THU_CONG.md#bài-m3--nghiệm-thu-mvp-trên-hai-điện-thoại).
 
 ## 8. Theo dõi tiến độ và điều chỉnh phạm vi
 
 | Hạng mục | Trạng thái hiện tại | Bằng chứng để cập nhật |
 | --- | --- | --- |
 | Thư mục dự án | Đã tạo | Có thư mục `HaGiangWiki`. |
-| Tài liệu tổng quan dự án | Đã tạo | Có tệp `readme.md`. |
+| Tài liệu tổng quan dự án | Đã tạo | Có tệp `README.md`. |
 | Tài liệu quy trình | Đã tạo | Có tệp `QUY_TRINH_DU_AN.md`. |
 | Tuần 1 | Đã có nền móng cục bộ; còn nghiệm thu triển khai | Prisma/PostgreSQL, session, lời mời, quyền và kiểm thử HTTP; hướng dẫn tại DATABASE.md, FRONTEND.md. |
 | Tuần 2 / M1 | Đạt mô phỏng hai phiên; chờ hai điện thoại thật | Bước 2.1–2.4; CRUD/xếp lịch, co ngày không mất dữ liệu, OWNER/MEMBER, 409, refresh, danh sách thành viên và mời từ TopBar; 64 test pass và ảnh nghiệm thu cục bộ. |
 | Tuần 3 / M2 | Đạt mô phỏng hai phiên; chờ hai điện thoại thật | Bước 3.1–3.3; Expense/Settlement BigInt, 3 kiểu chia, chuyển trả, hành trang cá nhân riêng tư (bỏ đồ chung theo quyết định chủ dự án); 108 test pass và ảnh nghiệm thu cục bộ. |
 | Tuần 4 | Đã hoàn thành bản đồ và thời tiết | Bản đồ Leaflet, định tuyến OSRM, thời tiết Open-Meteo và phương án khi dịch vụ ngoài lỗi. |
 | Bước 4.3 | Đã tích hợp vào `dev` | Danh mục hành trang, trang đầu, mã mời 6 ký tự và xóa chuyến. |
-| Tuần 5 | Đã hoàn thành trên nhánh tính năng. Chờ nghiệm thu thiết bị thật. | 11 ca `test:offline`, 18 ca `test:expenses`, 148 kiểm thử toàn repo. Chrome xác minh mở lại khi mất mạng, lưu hàng đợi và replay `X-Cache: HIT`. |
-| Tuần 6 / M3 | Chưa bắt đầu | Kết quả nghiệm thu trọn luồng và bản phát hành. |
+| Tuần 5 | Đã tích hợp vào `dev`, chờ nghiệm thu thiết bị thật. | 11 ca `test:offline`, 18 ca `test:expenses`, 148 kiểm thử ở Tuần 5. Chrome xác minh mở lại khi mất mạng, lưu hàng đợi và replay `X-Cache: HIT`. |
+| Tuần 6 / M3 | Đã hoàn thiện mã trên `feature/backup-and-release`. Chờ nghiệm thu trên hai điện thoại và kiểm tra sau deploy. | 156 lượt kiểm thử đạt theo tổng kết của 11 bộ, gồm 6 từ `test:backup` và 12 từ `test:external`. Typecheck, hai bản build và 13 kiểm tra `db:verify` đạt. Chromium với hai phiên riêng kiểm tra thu hồi, tải đúng dữ liệu, từ chối phản hồi xuất thiếu dữ liệu và thử lại khôi phục mà không tạo bản sao. [Bài M3](KIEM_THU_THU_CONG.md#bài-m3--nghiệm-thu-mvp-trên-hai-điện-thoại). |
 
 Khi chậm tiến độ, giảm mức hoàn thiện hình thức, lùi tính năng nâng cao và có thể lùi checklist nếu phần chi tiêu cần thêm thời gian. Giữ ưu tiên cho quyền truy cập, lưu dữ liệu, công nợ chính xác và sử dụng được trên hai điện thoại. Sau mỗi tuần, cập nhật trạng thái, bằng chứng nghiệm thu và thời gian dự kiến còn lại vào tài liệu này.
+
+## Kiểm tra sau deploy và rollback
+
+Chủ dự án thực hiện phát hành sau khi nghiệm thu và merge theo [quy trình Git](GIT_WORKFLOW.md). Trước khi đưa bản mới lên production, ghi lại SHA của bản hiện tại, ID deploy thành công trên Cloudflare Pages và Render, cùng tên nhánh Neon. Xem thời hạn lưu lịch sử của nhánh Neon trong Console để biết có thể khôi phục tới thời điểm nào. [Neon History window](https://neon.com/docs/postgres/backup-restore/history-window).
+
+### Cấu hình và thứ tự phát hành
+
+| Thành phần | Cấu hình theo repo |
+| --- | --- |
+| Render | Root Directory là gốc repo để dùng `package-lock.json` và workspaces. Build `npm ci --include=dev && npm run build --workspace backend`, start `npm run start --workspace backend`, health check `/api/health`. Chọn Node 22.12 trở lên. Đặt `NODE_ENV=production`, `CLIENT_URL` theo origin HTTPS của Pages và `DATABASE_URL` của Neon. Để Render cấp `PORT`. |
+| Cloudflare Pages | Root Directory là gốc repo. Dùng `npm ci --include=dev && npm run build --workspace frontend` với output `frontend/dist` và Node 22.12 trở lên. Pages Functions đọc `functions/api/[[path]].js` tại gốc repo. Kiểm tra `sw.js` và `sw-assets.js` từ cùng bản build. |
+| Neon | Dùng database đúng môi trường, với kết nối TLS theo URL Neon cung cấp. Từ checkout của SHA định phát hành, kiểm tra `npm exec --workspace backend -- prisma migrate status` với `DATABASE_URL` kết nối trực tiếp của nhánh cần kiểm tra. Nếu còn migration, chạy `npm exec --workspace backend -- prisma migrate deploy` với cùng kết nối trực tiếp trước khi đưa API mới vào phục vụ. Nếu đã cập nhật tới dev trước Tuần 6 thì bản này không thêm migration. Nếu triển khai từ bản cũ hơn, kiểm tra đã có migration danh mục chi tiêu `20261129000000_expense_categories`. |
+
+- Bản thử trước merge dùng API cùng SHA trên Render QA và database QA riêng. Proxy Pages hiện đặt đích cố định là `hagiangwiki-api.onrender.com`, nên Pages Preview mặc định vẫn gửi request API sang Render production. Dùng một checkout QA để trỏ Function đến Render QA, hoặc dùng bản build cục bộ sau reverse proxy HTTPS như [Bài M3](KIEM_THU_THU_CONG.md#bài-m3--nghiệm-thu-mvp-trên-hai-điện-thoại). Đối chiếu tên nhánh Neon và `CLIENT_URL` trước khi tạo dữ liệu QA.
+- Kiểm tra trạng thái migration trước, rồi triển khai backend Render. Khi Render báo live và health đạt, mới đưa bản Pages cùng SHA lên production. Nếu cả hai dịch vụ tự deploy theo `main`, điều phối lần deploy này để frontend chỉ cập nhật sau backend. [Render Monorepo Support](https://render.com/docs/monorepo-support), [Render Deploys](https://render.com/docs/deploys), [Cloudflare Pages Functions](https://developers.cloudflare.com/pages/functions/get-started/).
+- Open-Meteo Open-Access có giới hạn 10.000 lượt/ngày và dùng cho mục đích phi thương mại. Máy chủ OSRM công cộng phục vụ theo khả năng và có thể chặn tải quá mức. Backend cache thời tiết 30 phút, định tuyến 24 giờ và chờ mỗi request nguồn ngoài tối đa 5 giây. Trên bản phát hành, thử một tuyến có hai điểm GPS, đọc dự báo và kiểm tra fallback khi nguồn ngoài không trả lời. [Open-Meteo Pricing](https://open-meteo.com/en/pricing), [OSRM API usage policy](https://github.com/Project-OSRM/osrm-backend/wiki/Api-usage-policy).
+
+### Kiểm tra nhanh trên bản đang live
+
+1. Mở trực tiếp `/api/health` trên Render và cùng đường dẫn qua Pages. Cả hai trả HTTP 200 và JSON có `status: "ok"`. Sau đó mở `/demo` và đọc lịch mẫu, hoặc tạo một chuyến QA, để xác nhận API thật sự truy cập được PostgreSQL.
+2. Mở mới `/`, `/trip` và `/onboarding` qua domain Pages. Các đường dẫn tải SPA. Đăng ký phiên QA, tải lại trang và xác nhận ứng dụng vẫn nhận ra đúng người. Trình duyệt gửi cookie chỉ qua HTTPS. Mở link mời và xác nhận host khớp domain Pages.
+3. Tạo một chuyến QA, mời bằng mã 6 ký tự và dùng hai phiên riêng để thử thêm điểm, thêm khoản chi, quyết toán và thu hồi quyền. Xuất tệp từ A và kiểm tra `Content-Type`, `Content-Disposition`, `Cache-Control: no-store`. Khôi phục và đối chiếu tiền, thứ tự điểm và hành lý.
+4. Kiểm tra `/sw.js` và `/sw-assets.js` trả JavaScript và có `Cache-Control: no-cache`. Mở bản mới trong một hồ sơ sạch, rồi thử bằng hồ sơ đã dùng phiên bản trước. Đóng các tab cũ của ứng dụng để worker đang chờ có thể kích hoạt. Xác nhận mở lịch đã tải khi mất mạng và chỉ ghi một khoản chi khi kết nối lại.
+5. Ghi SHA, thời điểm và kết quả vào ghi chú phát hành. Kiểm tra log Render và Pages đối với lỗi proxy 5xx hoặc migration. Lỗi quyền, trùng khoản chi, mất dữ liệu hoặc sai công nợ là lý do dừng phát hành và xử lý ngay.
+
+### Quay về phiên bản trước
+
+1. Xác định lỗi ở frontend, API hay dữ liệu. Ghi thời điểm phát hiện, deploy ID, mức ảnh hưởng và giữ log để đối chiếu. Tạm dừng lượt deploy tự động đang chờ nếu có thể tái triển khai bản lỗi.
+2. **Cloudflare Pages.** Vào **Workers & Pages → dự án → Deployments**. Mở menu của bản production thành công trước đó, chọn **Rollback to this deployment** rồi xác nhận. Chọn bản có Pages Function trỏ đúng Render. [Cloudflare Pages Rollbacks](https://developers.cloudflare.com/pages/configuration/rollbacks/).
+3. **Render.** Nếu cần hạ API, đối chiếu bản cũ với schema và dữ liệu Neon hiện tại trên một nhánh kiểm tra. Bản cũ đếm thành viên `ACTIVE` khi phát lời mời, nên có thể thêm người thứ ba vào chuyến đã có công nợ với thành viên bị thu hồi và làm hỏng sổ quyết toán. Nếu kiểm tra thấy rủi ro này, ưu tiên sửa tiến để giữ kiểm tra số thành viên, hoặc tạm chặn tạo và sử dụng mã mời trong thời gian hạ API. Khi bản cũ tương thích, vào **Deploys → bản thành công trước đó → Rollback → Rollback to this deploy**. Kiểm tra biến môi trường của bản đích và đợi health check đạt. Dashboard Render sẽ tắt autodeploy sau rollback. Bật lại sau khi bản sửa đạt kiểm tra. [Render Rollbacks](https://render.com/docs/rollbacks).
+4. **Neon.** Rollback Pages/Render giữ nguyên database. Khi cần phục hồi dữ liệu, dừng ghi và tạo nhánh kiểm tra ở timestamp hoặc LSN ngay trước sự cố trong cửa sổ lịch sử. So sánh với dữ liệu đang live, kiểm tra migration và chạy bản API đích với nhánh đó. Nếu cần phục hồi nhánh production, xác nhận phạm vi ảnh hưởng của các ghi nhận sau mốc chọn rồi dùng **Postgres database → Backup & Restore → Restore from history** trên Neon Console. Neon lưu trạng thái trước thao tác thành nhánh backup. Giữ nhánh này để đối chiếu và phục hồi các thay đổi mới hơn nếu cần. [Neon Instant restore](https://neon.com/docs/postgres/backup-restore/branch-restore).
+5. Chạy lại bộ kiểm tra nhanh tương ứng với tính năng của bản đích trên cả phiên mới và phiên từng chạy bản lỗi. Đóng tab cũ, mở lại để kích hoạt worker của bản đang live. Giữ dữ liệu trang trên thiết bị còn khoản chi chờ gửi để có thể đồng bộ sau khi API phục hồi. Chỉ mở lại ghi dữ liệu và autodeploy sau khi kiểm tra đạt.

@@ -9,6 +9,7 @@ Từ thư mục gốc:
 ```sh
 npm run dev
 npm run test:auth
+npm run test:backup
 npm run typecheck
 npm run build
 ```
@@ -23,14 +24,17 @@ npm run build
 | GET | `/api/auth/me` | Cần session; trả `{ user: { id, displayName }, trips }`; mỗi trip có `membership`, chỉ lấy ACTIVE |
 | POST | `/api/auth/logout` | Thu hồi session hiện tại, xóa cookie; trả `{ success: true }`; gọi khi chưa đăng nhập vẫn hợp lệ |
 | POST | `/api/trips` | Cần session; tạo Trip + thành viên OWNER trong một transaction; trả 201 thông tin Trip kèm `members` |
+| POST | `/api/trips/import` | Cần session. Nhận bản sao lưu JSON, hỗ trợ `Idempotency-Key`, trả 201 `{ id }` của chuyến mới |
 | GET | `/api/trips/:tripId` | Cần session và thành viên ACTIVE; trả thông tin Trip, `members` và `stops` chưa xóa mềm |
+| GET | `/api/trips/:tripId/export` | Cần session và thành viên ACTIVE. Tải bản sao lưu JSON của chuyến đi và hành trang của người gọi |
 | PATCH | `/api/trips/:tripId` | OWNER đang ACTIVE; kiểm tra version; giảm ngày chuyển điểm vượt thời lượng về kho tạm; trả thêm `movedStopsCount` |
 | GET | `/api/trips/demo_trip_hagiang_20261120` | Ngoại lệ công khai chỉ cho đúng chuyến seed; trả `readOnly: true`, không trả userId hoặc thông tin phiên |
 | POST | `/api/trips/:tripId/stops` | Thành viên ACTIVE; thêm địa điểm, trả 201; hỗ trợ Idempotency-Key |
 | PATCH | `/api/trips/:tripId/stops/reorder` | Thành viên ACTIVE; body `{ day, stopIds }` chứa đầy đủ điểm chưa xóa trong ngày; khóa và sắp xếp trong transaction |
 | PATCH | `/api/trips/:tripId/stops/:stopId` | Thành viên ACTIVE; sửa thông tin hoặc chuyển ngày, bắt buộc `version`; hỗ trợ Idempotency-Key |
 | DELETE | `/api/trips/:tripId/stops/:stopId` | Thành viên ACTIVE; `version` ở body hoặc query; xóa mềm và dồn thứ tự cùng ngày |
-| POST | `/api/trips/:tripId/invites` | Chỉ OWNER đang ACTIVE; trả 201 `{ inviteToken, inviteUrl, expiresAt }` |
+| POST | `/api/trips/:tripId/invites` | Chỉ OWNER đang ACTIVE. Trả 201 `{ inviteCode, inviteToken, inviteUrl, expiresAt }` |
+| DELETE | `/api/trips/:tripId/members/:memberId` | Chỉ OWNER đang ACTIVE. Thu hồi quyền của MEMBER cùng chuyến, trả 200 `{ success: true }` |
 | GET | `/api/invites/:token` | Công khai; trả preview `{ valid, tripTitle, ownerName, durationDays }` hoặc `{ valid: false, message }` |
 | POST | `/api/invites/:token/join` | Body `{ "displayName": "Linh" }`; dùng session hợp lệ hiện có hoặc tạo User + Session; trả `{ success: true, tripId, memberId }` |
 
@@ -65,35 +69,59 @@ Cookie `session_token` có `HttpOnly`, `SameSite=Lax`, `Path=/`, thời hạn 30
 
 Mỗi request có cookie hợp lệ sẽ kiểm tra session còn hạn, chưa bị thu hồi. `lastUsedAt` chỉ cập nhật khi lần dùng trước cách hiện tại hơn 5 phút. Không có cookie hoặc cookie không hợp lệ sẽ để `req.user`/`req.session` là `null`.
 
-Frontend gọi API bằng `fetch` cần `credentials: 'include'`. CORS cho phép `CLIENT_URL` và credentials, đồng thời expose `X-Cache`. Các API auth/trip/invite trả `Cache-Control: no-store` và `Referrer-Policy: no-referrer`.
+Frontend gọi API bằng `fetch` cần `credentials: 'include'`. CORS cho phép `CLIENT_URL` và credentials, đồng thời expose `X-Cache` và `Content-Disposition`. Các API auth/trip/invite trả `Cache-Control: no-store` và `Referrer-Policy: no-referrer`.
 
 ## Mã mời dùng một lần và giới hạn hai người
 
-Token mời ngẫu nhiên 32 byte, dạng 64 ký tự hex; chỉ lưu hash trong `TripInvite`. Có hiệu lực **48 giờ** theo yêu cầu API này. `inviteUrl` có dạng `${CLIENT_URL}/join/${token}`; frontend đã có màn hình preview, nhập tên và tham gia tại `/join/:token`.
+Mã mời ngẫu nhiên có 6 ký tự. `inviteCode` và `inviteToken` cùng mang mã này. Server chỉ lưu hash trong `TripInvite`. Mã có hiệu lực **48 giờ**, dùng một lần và có thể nhập từ Trang chủ hoặc mở qua `inviteUrl` dạng `${CLIENT_URL}/join/${token}`. Các link cũ dùng token hex 64 ký tự vẫn được nhận nếu còn hiệu lực.
 
 Luồng join khóa bản ghi Trip trước, rồi khóa TripInvite bằng `SELECT ... FOR UPDATE`. Điều kiện hết hạn, đã dùng, đã thu hồi và quyền OWNER của người tạo được kiểm tra lại trong transaction. Tạo user/session/member và đánh dấu `usedAt` cùng commit hoặc cùng rollback; cookie chỉ được gắn sau khi commit thành công.
 
 - Hai request dùng cùng token: chỉ một lần thành công.
-- Hai token khác nhau của cùng trip: khóa Trip giữ tổng số thành viên ACTIVE tối đa hai người.
+- Hai token khác nhau của cùng trip: khóa Trip giữ tối đa hai hồ sơ thành viên kể cả hồ sơ lịch sử dùng để tính công nợ.
 - Người dùng đã có session: giữ nguyên User và cookie, không đổi tên User; dùng `displayName` trong body làm nickname khi tạo membership mới.
 - Đã là thành viên ACTIVE: dùng lại membership, vẫn tiêu thụ token mời.
 - Membership REVOKED: từ chối 403, không âm thầm kích hoạt lại.
-- MEMBER không tạo được mã mời; OWNER cũng không tạo thêm lời mời khi trip đã đủ hai người.
+- MEMBER không tạo được mã mời. Khi đã có đủ hai hồ sơ thành viên, OWNER nhận 409 nếu yêu cầu tạo thêm lời mời.
 - Preview token không hợp lệ trả 200 với `valid: false`. Join token không hợp lệ trả 400; trip đã đủ người trả 409.
+
+OWNER có thể thu hồi MEMBER cùng chuyến bằng `DELETE /api/trips/:tripId/members/:memberId`. Server khóa Trip, chuyển hồ sơ sang `REVOKED`, cập nhật version chuyến và vô hiệu hóa các lời mời chưa dùng của chuyến đó. Gọi lại cho cùng thành viên đã thu hồi vẫn trả 200. Thiếu session trả 401. Người gọi thiếu quyền OWNER hoặc thao tác nhắm vào OWNER trả 403. ID thành viên không tồn tại hoặc thuộc chuyến khác trả 404. Người bị thu hồi mất quyền đọc, viết và replay thao tác của chuyến nhưng vẫn dùng được phiên của mình ở các chuyến khác. Bản ghi công nợ và hành trang cá nhân của họ được giữ trong database.
 
 ## Chống gửi trùng
 
-Tạo/sửa chuyến đi và thêm/sửa/xóa/sắp xếp điểm dừng hỗ trợ header tùy chọn `Idempotency-Key`. Chấp nhận 1–200 ký tự ASCII gồm chữ, số, `.`, `_`, `:` và `-`. Nên tạo UUID mới cho mỗi thao tác và dùng lại cùng key khi retry chính thao tác đó.
+Tạo/sửa/khôi phục chuyến đi và thêm/sửa/xóa/sắp xếp điểm dừng hỗ trợ header tùy chọn `Idempotency-Key`. Chấp nhận 1–200 ký tự ASCII gồm chữ, số, `.`, `_`, `:` và `-`. Nên tạo UUID mới cho mỗi thao tác và dùng lại cùng key khi retry chính thao tác đó.
 
 - Cùng user + key + method/URL/body hợp lệ: trả lại đúng status/body đã lưu, có `X-Cache: HIT`.
-- Request đầu thành công có `X-Cache: MISS`; kết quả giữ 24 giờ.
+- Request đầu thành công có `X-Cache: MISS`. Tạo/sửa chuyến và ghi điểm dừng giữ kết quả 24 giờ. Kết quả nhập lại giữ cùng chuyến mới kể cả quá 24 giờ.
 - Key còn hạn nhưng payload khác: 409; không chạy lại controller.
 - User khác không nhận response của user đã dùng key; membership đã bị thu hồi không được replay dữ liệu của trip.
 - Hash body dùng JSON có thứ tự key ổn định sau Zod validation; số tiền trong cache cũng được serialize thành chuỗi.
 
-Khi tạo trip chưa có tripId, khóa lưu trữ được thêm namespace nội bộ `create-trip␟` và được tìm theo userId. PostgreSQL transaction advisory lock tuần tự hóa các request cùng user/key. Sau controller, response 2xx được capture và ghi vào `IdempotencyRecord` cùng transaction tạo Trip + OWNER. Chỉ gửi JSON sau commit. Response lỗi hoặc lỗi DB làm rollback toàn bộ, không để lại cache hoặc Trip dở dang.
+Khi tạo hoặc khôi phục chuyến chưa có tripId, khóa lưu trữ mang namespace tương ứng và được tìm theo userId. PostgreSQL transaction advisory lock tuần tự hóa các request cùng user, key và thao tác. Sau controller, response 2xx được ghi vào `IdempotencyRecord` cùng transaction tạo Trip + OWNER và dữ liệu khôi phục. Chỉ gửi JSON sau commit. Response lỗi hoặc lỗi DB làm rollback toàn bộ, không để lại cache hoặc Trip dở dang.
 
 Khi tái sử dụng middleware cho API JSON thuộc trip trong tương lai, thứ tự là `requireAuth` → `tripAccess` → validation → `idempotency` → controller. Service phải dùng `req.transaction` qua `inTransaction(...)`; không dùng Prisma singleton để ghi bên ngoài transaction đang được middleware mở. Không áp dụng middleware lưu response cho endpoint trả secret/cookie như tạo session hoặc mã mời.
+
+## Xuất và khôi phục bản sao lưu
+
+`GET /api/trips/:tripId/export` trả `200` với `Content-Type: application/json`, `Content-Disposition: attachment; filename="hagiangwiki-YYYY-MM-DD.json"` và `Cache-Control: no-store`. Server đọc một snapshot nhất quán của chuyến, kiểm tra người gọi đang `ACTIVE`, chọn các điểm dừng, khoản chi và chuyển trả chưa xóa mềm. Nếu khoản chi từng gắn với điểm đã xóa thì bản sao lưu để `stopId: null`, vẫn giữ khoản chi và công nợ.
+
+| Trường cấp cao nhất | Dữ liệu |
+| --- | --- |
+| `schemaVersion`, `exportedAt`, `exporterMemberId` | Phiên bản số `1`, thời điểm xuất UTC ISO 8601 với mili giây, ID thành viên đã xuất |
+| `trip` | `id`, `title`, `startDate` (`YYYY-MM-DD`), `durationDays`, `vehicle`, `budget`, `timezone` |
+| `members` | Tối đa 2 mục. Mỗi mục có `id`, `nickname`, `displayName`, `role`, `status` |
+| `stops` | Tối đa 750 mục. ID, tên, loại, ngày, thứ tự, giờ đến/rời đi, cặp GPS, dự toán và ghi chú |
+| `expenses`, `settlements` | Tối đa 2.500 khoản chi và 1.000 chuyển trả. Các tham chiếu tới thành viên/điểm dừng, số tiền, thông tin khoản chi hoặc chuyển trả và thời điểm |
+| `expenseCategories` | Tối đa 250 tên danh mục chi tiêu của chuyến |
+| `packingCategories`, `packingItems` | Tối đa 250 danh mục và 1.000 món, chỉ lấy dữ liệu cá nhân của người xuất. Món có tiêu đề, trạng thái đã chuẩn bị và ID danh mục nếu có |
+
+Các ID trong tệp dùng để liên kết các mục trong bản sao lưu. Thông tin hiển thị thành viên gồm những cột trong bảng trên. Server loại tài khoản, phiên, cookie, hash, mã mời, khóa idempotency và hành trang của thành viên khác khi tạo tệp. Chuyến mẫu công khai không có quyền xuất. Có thể xem schema trường chính xác tại [backup.validation.ts](../backend/src/modules/trip/backup.validation.ts).
+
+Gửi trực tiếp đối tượng JSON tới `POST /api/trips/import` với `Content-Type: application/json` và session. JSON tối đa **4 MiB**. Có thể bỏ các mảng chi tiêu, chuyển trả, danh mục chi tiêu và hành trang nếu chúng trống. Trường lạ, phiên bản sai, thiếu trường bắt buộc, tọa độ sai, ngày giờ sai, tham chiếu không thuộc tệp và vượt số lượng trong bảng trả 400. Vượt kích thước byte trả 413. Tiền dùng chuỗi số nguyên thập phân tới `9223372036854775807`, ví dụ `"9007199254740993"`. Ngân sách và dự toán có thể bằng 0, khoản chi và chuyển trả phải lớn hơn 0. Khi xuất, chuyến vượt giới hạn số lượng hoặc byte trả 413. Dữ liệu chuyến không phù hợp schema sao lưu trả 409.
+
+Import luôn tạo ID chuyến mới và ánh xạ lại ID liên quan. Người nhập trở thành OWNER duy nhất đang `ACTIVE`, ứng với `exporterMemberId` trong tài chính, và nhận các món/danh mục hành trang của tệp. Nếu bản sao có sổ tài chính và người thứ hai, server tạo hồ sơ lịch sử `REVOKED` để giữ hướng công nợ. Hồ sơ này không có session và chiếm một chỗ trong sổ hai người, vì vậy chuyến đó không nhận thêm người. Chuyến khôi phục chỉ có lịch hoặc hành trang tiếp tục mời được một người. Xem [quy tắc lưu trữ](DATABASE.md#khôi-phục-bản-sao-lưu-chuyến-đi).
+
+Trả 201 `{ "id": "..." }` sau khi transaction hoàn tất. Gửi lại cùng người dùng, body và `Idempotency-Key` trả lại ID cũ với `X-Cache: HIT` khi chuyến mới còn tồn tại. Dùng cùng khóa với body khác trả 409.
 
 ## Lỗi và kết quả nghiệm thu
 
@@ -103,10 +131,11 @@ Khi tái sử dụng middleware cho API JSON thuộc trip trong tương lai, th�
 | 401 | Thiếu session, session hết hạn hoặc bị thu hồi |
 | 403 | Không có membership ACTIVE, sai quyền OWNER, cố tham gia lại sau thu hồi |
 | 409 | Prisma P2002, Idempotency-Key xung đột, trip đã đủ hai người |
+| 413 | Bản sao lưu vượt kích thước cho phép |
 | 500 | Lỗi bất ngờ; chỉ trả thông điệp an toàn, không lộ SQL/stack/secret |
 
 Error handler dùng chung cho response thông thường và response được hoãn bởi transaction. Chỉ gửi lỗi sau rollback. Bộ test gồm luồng A → tạo trip → mời B → B tham gia → xem trip → từ chối dùng lại mã → chặn C, cùng các ca session hết hạn/thu hồi, role OWNER, validation, throttle, race condition, rollback và BigInt.
 
-Ca kiểm tra rollback cố ý gây lỗi Prisma P2002 và lỗi 500; log lỗi tương ứng trong lúc chạy test là kết quả mong đợi. Kết quả nghiệm thu đọc ở phần tổng kết `pass 30`, `fail 0`. Các ca mới bao gồm preview mẫu không đăng nhập, bản sao riêng, thêm/xếp điểm dừng, replay và từ chối version cũ/truy cập khác chuyến.
+Ca kiểm tra rollback cố ý gây lỗi Prisma P2002 và lỗi 500. Log lỗi tương ứng trong lúc chạy test là kết quả mong đợi. Ở Tuần 6, tổng kết `test:auth` có 35 lượt đạt và `test:backup` có 6 lượt đạt. Cả hai có `fail 0`.
 
-Frontend đã kết nối cookie session, tạo chuyến đi, lịch trình/kho, thêm/xếp điểm dừng và lời mời; xem [FRONTEND.md](FRONTEND.md). Backend đã có API sửa/xóa/sắp xếp điểm dừng và cấu hình chuyến đi; xem [API_STOPS.md](API_STOPS.md). Ghi chi tiêu, tính công nợ, thu hồi thành viên/mã mời và đồng bộ ngoại tuyến là các bước tiếp theo. Dữ liệu đã có các cột thu hồi và API hiện tại tôn trọng trạng thái đó khi chúng được cập nhật.
+Xem [FRONTEND.md](FRONTEND.md) cho phiên và đồng bộ ngoại tuyến, [API_STOPS.md](API_STOPS.md) cho lịch trình, [API_EXPENSES.md](API_EXPENSES.md) cho công nợ và [API_PACKING.md](API_PACKING.md) cho hành trang.

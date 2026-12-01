@@ -76,7 +76,7 @@ Các token mẫu được tạo ngẫu nhiên rồi chỉ lưu SHA-256. Session 
 
 ## Toàn vẹn dữ liệu
 
-- Đủ 10 model, khóa ngoại và unique/index theo đặc tả.
+- Đủ 12 model, gồm `ExpenseCategory` và `PackingCategory`, với khóa ngoại và unique/index theo đặc tả.
 - Khóa ngoại ghép `(tripId, stopId)` và `(tripId, memberId)` ngăn tham chiếu điểm dừng, người trả, người nhận hoặc người mang thuộc chuyến khác.
 - PostgreSQL CHECK constraints trong migration riêng kiểm tra số tiền, ngân sách, ngày/thứ tự không âm, version dương, cặp GPS hợp lệ, giờ HH:mm, trạng thái/kiểu chia tiền/phương tiện, người chuyển khác người nhận.
 - Xóa mềm `Stop`, `Expense`, `SettlementTransfer` bằng `deletedAt`. Các quan hệ tài chính không tự xóa theo thành viên/điểm dừng. Xóa toàn bộ Trip là thao tác xóa vật lý có cascade; không dùng cho luồng đồng bộ thông thường.
@@ -84,7 +84,16 @@ Các token mẫu được tạo ngẫu nhiên rồi chỉ lưu SHA-256. Session 
 
 `db:verify` đọc dữ liệu từ database, đối chiếu lịch trình, tiền, hành lý và chạy 13 kiểm tra ràng buộc gồm unique, quan hệ cùng chuyến, số tiền âm, cascade Session và tombstone Stop. Các dữ liệu thử đều được rollback.
 
-Đã có API cấp phiên/mã mời, kiểm tra quyền ACTIVE, giới hạn hai thành viên, tạo/xem chuyến đi, sao chép điểm dừng từ mẫu, thêm/xếp ngày với kiểm tra version và replay idempotency; xem [API_AUTH.md](API_AUTH.md). Backend chi tiêu, chuyển trả và quyết toán hai người đã hoàn thành tại [API_EXPENSES.md](API_EXPENSES.md), giữ nguyên schema/migration. Frontend hiển thị mẫu chỉ đọc, không đăng nhập bằng User seed; đồng bộ ngoại tuyến là bước tiếp theo. Express chuyển BigInt thành chuỗi thập phân bằng JSON replacer để tránh lỗi JSON và mất chính xác.
+Xem [API_AUTH.md](API_AUTH.md) cho phiên, cấp và thu hồi quyền, [API_EXPENSES.md](API_EXPENSES.md) cho chi tiêu, chuyển trả và quyết toán hai người. Frontend hiển thị mẫu ở chế độ chỉ đọc và lưu snapshot riêng cho dữ liệu ngoại tuyến của chuyến thật. Express chuyển BigInt thành chuỗi thập phân trong JSON để giữ chính xác.
+
+## Khôi phục bản sao lưu chuyến đi
+
+- Luồng Tuần 6 dùng schema PostgreSQL hiện có. Server xuất một snapshot chỉ gồm các bản ghi chưa xóa mềm, danh mục chi tiêu và hành trang riêng của thành viên đang xuất. Khoản chi giữ nguyên số tiền khi điểm dừng liên kết đã bị xóa. Bản sao lưu khi đó lưu `stopId: null`.
+- `inTransaction` tạo `Trip` mới, tạo thành viên OWNER `ACTIVE` cho người nhập và cập nhật toàn bộ dữ liệu trong cùng một transaction. ID cũ dùng làm khóa ánh xạ. Server cấp lại ID cho chuyến, điểm dừng, thành viên, mục và danh mục hành trang. Điểm dừng được xếp theo ngày và thứ tự trong tệp rồi đánh lại thứ tự liên tục trong mỗi ngày. Các khoản chi và chuyển trả giữ số nguyên đồng bằng `BigInt`, các mốc thời gian tài chính và quan hệ cùng chuyến đã ánh xạ.
+- Vị trí tài chính của người xuất được gán cho OWNER mới. Khi có tài chính và thành viên thứ hai, một `TripMember` `REVOKED` gắn với `User` nội bộ mới giữ tên hiển thị và quan hệ thu chi của thành viên đó. Tài khoản nội bộ có tiền tố `backup_member_`, không có phiên và chỉ phục vụ sổ công nợ. Các thành viên từ chuyến gốc không được cấp quyền vào chuyến mới. Khi xóa chuyến đã khôi phục bằng API, các tài khoản nội bộ chỉ dùng cho chuyến đó được dọn trong cùng transaction.
+- Sổ quyết toán và luồng mời dùng tối đa hai hồ sơ thành viên, kể cả hồ sơ lịch sử. Chuyến có một hồ sơ lịch sử giữ được tổng chi, hướng nợ và tiền đã chuyển, nhưng ghi chuyển trả mới cần hai người `ACTIVE`. Chuyến chỉ khôi phục lịch hoặc hành trang không tạo hồ sơ lịch sử và vẫn nhận lời mời cho người đồng hành.
+- Mọi món và danh mục hành trang trong tệp thuộc OWNER mới. `PackingCategory.memberId` và `PackingItem.assignedToMemberId` trỏ vào OWNER, còn `isShared` luôn là `false`. ID danh mục trên món được kiểm tra và ánh xạ trước khi ghi.
+- Khi có `Idempotency-Key`, phản hồi thành công được lưu vào `IdempotencyRecord` trong cùng transaction. Khóa nhập lại được giữ riêng với khóa tạo chuyến thông thường và tiếp tục replay trong suốt vòng đời chuyến mới. Lỗi ở bất kỳ bước nào rollback cả dữ liệu và bản ghi chống trùng. Xem [hợp đồng JSON của API](API_AUTH.md#xuất-và-khôi-phục-bản-sao-lưu).
 
 ## Ghi chú phiên bản
 
