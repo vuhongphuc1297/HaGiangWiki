@@ -52,6 +52,8 @@ export function HomePage() {
   const tab = (['map', 'expenses', 'packing'].includes(params.get('tab') ?? '') ? params.get('tab') : 'itinerary') as MainTab;
   const day = trip ? Math.min(selectedDay, trip.durationDays) : 1;
   const owner = !isDemo && trip?.members.some((member) => member.userId === user?.id && member.status === 'ACTIVE' && member.role === 'OWNER');
+  const canInvite = Boolean(owner && trip?.members.length === 1);
+  const openInvite = () => { if (canInvite) setModal({ kind: 'invite' }); };
   const useTemplate = () => navigate('/onboarding?template=1');
   const afterSaved = async (nextDay: number) => { await refresh(trip?.id, { background: true }); setSelectedDay(nextDay); };
   const stopModal = modal && 'stop' in modal ? modal : null;
@@ -103,7 +105,7 @@ export function HomePage() {
       {syncError && <div className="mx-5 mt-4"><ErrorNotice><p>Chưa thể đồng bộ dữ liệu mới: {syncError}</p><p className="mt-1">Dữ liệu đã tải vẫn được giữ trên màn hình. Bấm Làm mới dữ liệu để thử lại.</p></ErrorNotice></div>}
       {notice?.tripId === trip.id && <div className="mx-5 mt-4 rounded-card border border-state-success/20 bg-accent-soft p-3 text-sm leading-6 text-accent"><div className="flex items-start gap-2"><Check className="mt-1 size-4 shrink-0" aria-hidden="true" /><p role="status" className="min-w-0 flex-1">{notice.message}</p><button type="button" className="icon-button -mr-2 -mt-2 shrink-0" aria-label="Ẩn thông báo" onClick={() => setNotice(null)}><X className="size-4" aria-hidden="true" /></button></div>{notice.moved > 0 && <Button tone="quiet" className="mt-2 w-full text-accent" onClick={() => { navigate({ search: '?tab=itinerary' }); setSelectedDay(0); }}>Xem Kho lưu tạm</Button>}</div>}
       {tab === 'itinerary' ? <>
-        {day > 0 && <TripHero trip={trip} day={day} isDemo={isDemo} isOwner={Boolean(owner)} onInvite={() => setModal({ kind: 'invite' })} onUseTemplate={useTemplate} />}
+        {day > 0 && <TripHero trip={trip} day={day} isDemo={isDemo} canInvite={canInvite} onInvite={openInvite} onUseTemplate={useTemplate} />}
         <DayTabs trip={trip} day={day} onChange={setSelectedDay} disabled={reordering || loading} />
         {day === 0 ? <PlacePool key={trip.id} trip={trip} disabled={loading} onAssign={(stop) => openStop('assign', stop)} onEdit={(stop) => openStop('edit', stop)} onDelete={(stop) => openStop('delete', stop)} /> : <Timeline key={`${trip.id}:${day}`} trip={trip} day={day} isDemo={isDemo} disabled={reordering || loading} onEdit={(stop) => openStop('edit', stop)} onDelete={(stop) => openStop('delete', stop)} onDemo={() => setModal({ kind: 'demo' })} onAddExpense={addExpense} onRefresh={refreshStops} onBusyChange={setReordering} />}
         <div className="fixed inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 mx-auto max-w-[420px] border-t border-border-main bg-bg-page px-5 py-3"><Button className="w-full text-base" disabled={reordering || loading} onClick={() => { if (isDemo) useTemplate(); else setModal({ kind: 'add' }); }}><Plus className="size-5" aria-hidden="true" />Thêm địa điểm</Button></div>
@@ -112,10 +114,10 @@ export function HomePage() {
       </Suspense>}
     </main>}
     <BottomNav active={tab} />
-    {modal?.kind === 'members' && trip && <MembersModal trip={trip} currentUserId={user?.id} isOwner={Boolean(owner)} onClose={() => setModal(null)} onInvite={() => { if (owner && trip.members.filter((member) => member.status === 'ACTIVE').length < 2) setModal({ kind: 'invite' }); }} />}
-    {modal?.kind === 'settings' && <SettingsModal onClose={() => setModal(null)} onEditTrip={owner && trip ? () => setModal({ kind: 'edit-trip', trip }) : undefined} onInvite={owner && trip && trip.members.filter((member) => member.status === 'ACTIVE').length < 2 ? () => setModal({ kind: 'invite' }) : undefined} />}
+    {modal?.kind === 'members' && trip && <MembersModal trip={trip} currentUserId={user?.id} isOwner={Boolean(owner)} onClose={() => setModal(null)} onInvite={openInvite} />}
+    {modal?.kind === 'settings' && <SettingsModal onClose={() => setModal(null)} onEditTrip={owner && trip ? () => setModal({ kind: 'edit-trip', trip }) : undefined} onInvite={canInvite ? openInvite : undefined} />}
     {modal?.kind === 'edit-trip' && owner && trip && modal.trip.id === trip.id && <EditTripModal trip={modal.trip} onSaved={onTripSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}
-    {modal?.kind === 'invite' && trip && owner && <InviteModal trip={trip} onClose={() => setModal(null)} />}
+    {modal?.kind === 'invite' && trip && canInvite && <InviteModal trip={trip} onClose={() => setModal(null)} />}
     {modal?.kind === 'add' && trip && !isDemo && <AddStopModal trip={trip} initialDay={day} onSaved={afterSaved} onClose={() => setModal(null)} />}
     {stopModal?.kind === 'assign' && trip && stopModal.trip.id === trip.id && !isDemo && <AssignStopModal trip={stopModal.trip} stop={stopModal.stop} onSaved={afterSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}
     {stopModal?.kind === 'edit' && trip && stopModal.trip.id === trip.id && !isDemo && <EditStopModal trip={stopModal.trip} stop={stopModal.stop} focusCoordinates={stopModal.focusCoordinates} onSaved={afterSaved} onReload={reloadEditedData} onClose={() => setModal(null)} />}

@@ -14,7 +14,7 @@ type Workspace = {
 };
 type RefreshOptions = { background?: boolean };
 type TripContextValue = Workspace & {
-  isDemo: boolean; refresh: (tripId?: string, options?: RefreshOptions) => Promise<void>;
+  isDemo: boolean; refresh: (tripId?: string, options?: RefreshOptions) => Promise<Trip | undefined>;
   applyTrip: (trip: Trip) => void;
   denyAccess?: (scope: TripScope, reason: ApiError, revision: string | null) => Promise<void>;
   deleteTrip?: (tripId: string) => Promise<void>;
@@ -41,7 +41,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState(initialWorkspace);
   const latest = useRef(workspace);
   const generation = useRef(0);
-  const ongoing = useRef<Promise<void> | null>(null);
+  const ongoing = useRef<Promise<Trip | undefined> | null>(null);
   const update = useCallback((change: (current: Workspace) => Workspace) => {
     const next = change(latest.current);
     latest.current = next;
@@ -128,6 +128,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
       if (!currentRequest()) return;
       try { localStorage.setItem(tripStorageKey(user.id), trip.id); } catch { /* Storage is optional. */ }
       update((current) => ({ ...current, trip, loading: false, syncing: false, offline: false, lastSyncedAt: savedAt }));
+      return trip;
     } catch (error) {
       if (!currentRequest()) return;
       if (isAccessDenied(error)) {
@@ -166,7 +167,7 @@ export function TripProvider({ children }: { children: ReactNode }) {
             update((current) => ({ ...current, user, trips, trip, loading: false, syncing: false, sessionChecked: true,
               offline: true, offlineRevision: revision, queueUserId: user.id, lastSyncedAt: saved?.trip?.savedAt ?? memory.lastSyncedAt,
             }));
-            return;
+            return trip;
           }
         }
       }
@@ -275,6 +276,7 @@ export function DemoTripProvider({ children }: { children: ReactNode }) {
         setWorkspace((current) => ({
           ...current, trip, loading: false, syncing: false, lastSyncedAt: Date.now(),
         }));
+        return trip;
       }
     } catch (reason) {
       if (!controller.signal.aborted) {

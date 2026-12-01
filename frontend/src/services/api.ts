@@ -28,7 +28,11 @@ export function isConnectionError(error: unknown) {
 
 export const expectedUser = (userId: string) => ({ 'X-Expected-User-Id': userId });
 
-export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+export async function api<T>(path: string, options?: ApiOptions): Promise<T> {
+  return (await apiWithHeaders<T>(path, options)).data;
+}
+
+export async function apiWithHeaders<T>(path: string, options: ApiOptions = {}): Promise<{ data: T; headers: Headers }> {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API path must be relative to /api.');
   const { body, timeoutMs = 15_000, signal, ...requestOptions } = options;
   if (isOffline()) {
@@ -60,7 +64,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       throw new ApiError(typeof error.error === 'string' ? error.error : 'Chưa thể hoàn tất yêu cầu. Hãy thử lại.', response.status, details, typeof error.currentVersion === 'number' ? error.currentVersion : undefined);
     }
     if (data === undefined && response.status !== 204) throw new ApiError('Phản hồi từ máy chủ chưa hợp lệ. Hãy thử lại.', response.status);
-    return data as T;
+    return { data: data as T, headers: response.headers };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (signal?.aborted) throw error;
