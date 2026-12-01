@@ -20,13 +20,18 @@ async function activeOwner(tx: Prisma.TransactionClient, tripId: string, userId:
   return member?.status === 'ACTIVE' && member.role === 'OWNER';
 }
 
+async function checkRoomForCompanion(tx: Prisma.TransactionClient, tripId: string) {
+  // Revoked members retain their historical seat in the two-person ledger.
+  if (await tx.tripMember.count({ where: { tripId } }) >= 2) {
+    throw new HttpError(409, 'Chuyến đi đã có đủ hai thành viên, kể cả người đã thu hồi quyền.');
+  }
+}
+
 export async function issueInvite(tripId: string, userId: string) {
   return inTransaction(async (tx) => {
     await lockTrip(tx, tripId);
     if (!await activeOwner(tx, tripId, userId)) throw new HttpError(403, TRIP_ACCESS_DENIED);
-    if (await tx.tripMember.count({ where: { tripId, status: 'ACTIVE' } }) >= 2) {
-      throw new HttpError(409, 'Chuyến đi đã có đủ hai người đồng hành.');
-    }
+    await checkRoomForCompanion(tx, tripId);
     const clientUrl = env.CLIENT_URL.replace(/\/$/, '');
     const expiresAt = new Date(Date.now() + 48 * 60 * 60_000);
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -68,9 +73,7 @@ export async function joinInvite(token: string, displayName: string, currentUser
 
     const existing = currentUser ? await tx.tripMember.findUnique({ where: { tripId_userId: { tripId: invite.tripId, userId: currentUser.id } } }) : null;
     if (existing && existing.status !== 'ACTIVE') throw new HttpError(403, 'Quyền truy cập chuyến đi của bạn đã bị thu hồi.');
-    if (!existing && await tx.tripMember.count({ where: { tripId: invite.tripId, status: 'ACTIVE' } }) >= 2) {
-      throw new HttpError(409, 'Chuyến đi đã có đủ hai người đồng hành.');
-    }
+    if (!existing) await checkRoomForCompanion(tx, invite.tripId);
 
     let userId = currentUser?.id;
     let sessionToken: string | undefined;

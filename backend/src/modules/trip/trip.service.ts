@@ -5,6 +5,7 @@ import { HttpError, TRIP_ACCESS_DENIED, VersionConflictError } from '../../utils
 import { DEMO_TRIP_ID } from '../demo/demo.service.js';
 import { nextStopOrder } from '../stop/stop.order.js';
 import { lockTripForMutation } from './trip.lock.js';
+import { BACKUP_MEMBER_USER_PREFIX } from './backup.service.js';
 import type { CreateTripInput, UpdateTripInput } from './trip.validation.js';
 
 const memberSelection = {
@@ -93,11 +94,35 @@ export function assertTripCanBeDeleted(tripId: string) {
   if (tripId === DEMO_TRIP_ID) throw new HttpError(403, 'Không thể xóa lịch trình mẫu.');
 }
 
+export function revokeTripMember(tripId: string, userId: string, memberId: string) {
+  if (tripId === DEMO_TRIP_ID) throw new HttpError(403, 'Không thể thay đổi thành viên của lịch trình mẫu.');
+  return inTransaction(async (tx) => {
+    await lockTripForMutation(tx, tripId, userId, true);
+    const member = await tx.tripMember.findUnique({ where: { tripId_id: { tripId, id: memberId } } });
+    if (!member) throw new HttpError(404, 'Không tìm thấy thành viên của chuyến đi.');
+    if (member.role === 'OWNER') throw new HttpError(403, 'Không thể thu hồi quyền của chủ chuyến đi.');
+    if (member.status === 'ACTIVE') {
+      const revokedAt = new Date();
+      await tx.tripMember.update({ where: { id: member.id }, data: { status: 'REVOKED', revokedAt } });
+      await tx.tripInvite.updateMany({ where: { tripId, usedAt: null, revokedAt: null }, data: { revokedAt } });
+      await tx.trip.update({ where: { id: tripId }, data: { version: { increment: 1 } } });
+    }
+    return { success: true };
+  });
+}
+
 export async function deleteTrip(tripId: string, userId: string) {
   assertTripCanBeDeleted(tripId);
   return inTransaction(async (tx) => {
     await lockTripForMutation(tx, tripId, userId, true);
+    const placeholders = await tx.tripMember.findMany({
+      where: { tripId, status: 'REVOKED', userId: { startsWith: BACKUP_MEMBER_USER_PREFIX } }, select: { userId: true },
+    });
     await tx.trip.delete({ where: { id: tripId } });
+    if (placeholders.length) await tx.user.deleteMany({ where: {
+      id: { in: placeholders.map((member) => member.userId) },
+      memberships: { none: {} }, sessions: { none: {} }, invitesCreated: { none: {} }, idempotencyRecords: { none: {} },
+    } });
     return { success: true, deletedTripId: tripId };
   });
 }

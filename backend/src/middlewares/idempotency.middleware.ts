@@ -68,12 +68,17 @@ async function replayOrExecute(req: Request, res: Response, next: NextFunction, 
   const key = z.string().regex(/^[A-Za-z0-9._:-]{1,200}$/, 'Idempotency-Key phải có 1–200 ký tự chữ, số, dấu chấm, gạch dưới, hai chấm hoặc gạch nối.').parse(header);
   const userId = req.user.id;
   const tripId = req.tripMember?.tripId;
-  const creatingTrip = req.method === 'POST' && req.baseUrl === '/api/trips' && req.path === '/';
+  const tripCollectionPost = req.method === 'POST' && req.baseUrl.toLowerCase() === '/api/trips';
+  const creationScope = tripCollectionPost && req.route.path === '/' ? 'create-trip'
+    : tripCollectionPost && req.route.path === '/import' ? 'import-trip' : null;
+  const creatingTrip = creationScope !== null;
   if (!tripId && !creatingTrip) throw new HttpError(400, 'Chưa xác định được chuyến đi cho Idempotency-Key.');
 
   // U+241F cannot occur in an accepted HTTP key, separating creation from trip-scoped keys.
-  const storedKey = creatingTrip ? `create-trip\u241f${key}` : key;
-  const lockScope = creatingTrip ? `create-trip:${userId}:${key}` : `trip:${tripId}:${key}`;
+  const storedKey = creatingTrip ? `${creationScope}\u241f${key}` : key;
+  const lockScope = creatingTrip ? `${creationScope}:${userId}:${key}` : `trip:${tripId}:${key}`;
+  // A retry with the same import key may not create another trip while the original exists.
+  const retainReceipt = retainReplay || creationScope === 'import-trip';
   const requestHash = hashToken(`${req.method}\n${req.originalUrl}\n${canonicalJson(req.body)}`);
   const originalJson = res.json;
 
@@ -89,7 +94,7 @@ async function replayOrExecute(req: Request, res: Response, next: NextFunction, 
       const protectedExpense = existing && !retainReplay && existing.expiresAt <= now && tripId
         ? await tx.expense.findUnique({ where: { tripId_idempotencyKey: { tripId, idempotencyKey: key } }, select: { id: true } })
         : null;
-      if (existing && (retainReplay || protectedExpense || existing.expiresAt > now)) {
+      if (existing && (retainReceipt || protectedExpense || existing.expiresAt > now)) {
         if (existing.userId !== userId || existing.requestHash !== requestHash) {
           throw new HttpError(409, 'Idempotency-Key đã được sử dụng cho một yêu cầu khác.');
         }

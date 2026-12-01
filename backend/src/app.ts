@@ -7,6 +7,7 @@ import { attachAuth, requireExpectedUser } from './middlewares/auth.middleware.j
 import { errorHandler } from './middlewares/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { tripRouter } from './modules/trip/trip.routes.js';
+import { BACKUP_MAX_BYTES } from './modules/trip/backup.validation.js';
 import { inviteRouter } from './modules/invite/invite.routes.js';
 import { DEMO_TRIP_ID, getDemoTrip } from './modules/demo/demo.service.js';
 
@@ -14,7 +15,8 @@ export const app = express();
 app.disable('x-powered-by');
 app.set('json replacer', bigintJsonReplacer);
 
-app.use(cors({ origin: env.CLIENT_URL, credentials: true, exposedHeaders: ['X-Cache'] }));
+app.use(cors({ origin: env.CLIENT_URL, credentials: true, exposedHeaders: ['X-Cache', 'Content-Disposition'] }));
+app.post('/api/trips/import', express.json({ limit: BACKUP_MAX_BYTES }));
 app.use(express.json());
 app.use(cookieParser());
 
